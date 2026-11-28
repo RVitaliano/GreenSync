@@ -8,7 +8,8 @@ O ESP32-WROOM só lê sensores e publica no broker MQTT; o ESP32-S3 só captura 
 
 - valida cada leitura e grava no Firestore (leitura atual + histórico) e detecta quando o vaso caiu (online/offline);
 - responde perguntas sobre a planta, **em texto** (`POST /perguntar`) ou **em voz** (`POST /audio`), falando como a própria planta com os dados reais dos sensores;
-- entende pedidos de rega ("rega daqui a 10 minutos"), valida os limites, agenda no Firestore e publica o comando no MQTT na hora marcada. **O Gemini nunca aciona a bomba**: ele só entende o pedido, e o backend decide.
+- entende pedidos de rega ("rega daqui a 10 minutos"), valida os limites, agenda no Firestore e publica o comando no MQTT na hora marcada. **O Gemini nunca aciona a bomba**: ele só entende o pedido, e o backend decide;
+- confere o login do usuário (Firebase Authentication) e só deixa cada um agir sobre os **próprios vasos**, que ele vincula com um código (ver "Login e vínculo do vaso").
 
 ## Stack
 
@@ -34,7 +35,10 @@ backend/
     limite.py            # limite de perguntas por chave (janela fixa)
     contexto.py          # contexto curto da conversa no Redis (últimas trocas, com validade)
     seguranca.py         # X-API-Key (tempo constante) e regra do device_id
+    auth.py              # ID token do Firebase, dono do vaso e modo legado
+    vinculo/             # código de vínculo (HMAC) e transação no Firestore
     routes/
+      vinculo.py         # POST /dispositivos/vincular
       ia.py              # POST /perguntar
       audio.py           # POST /audio
       dispositivos.py    # POST /dispositivos/{device_id}/regar (rega manual) e /atualizar (pede o OTA)
@@ -54,7 +58,9 @@ backend/
       repositorio.py     # agendamentos no Firestore
       agendador.py       # executa no horário, sem duplicar
       servico.py         # junta tudo: pedido do Gemini -> validar -> agendar
+  scripts/               # criar_provisionamento.py (cadastra o código de vínculo de um vaso)
   tests/                 # testes automatizados (pytest) e scripts manuais
+  firestore.rules        # regras do Firestore por dono (publicar no console do Firebase)
   mosquitto/mosquitto.conf
   Dockerfile
   docker-compose.yml
@@ -86,7 +92,7 @@ docker compose exec mosquitto mosquitto_pub -h localhost -t "greensync/vaso-01/s
 
 A leitura aparece no log (`leitura válida` e `leitura gravada no Firestore`) e em `devices/vaso-01` no Firestore.
 
-Teste do assistente em texto:
+Teste do assistente em texto (o `curl` com `X-API-Key` abaixo só funciona com `AUTH_LEGADO_API_KEY=true` no seu `.env` local; sem isso, troque o cabeçalho por `Authorization: Bearer <idToken>` de um usuário dono do vaso):
 
 ```bash
 curl -s -X POST http://localhost:8000/perguntar \
@@ -107,10 +113,10 @@ No `.env`, preencha host, porta (8883), usuário e senha do cluster e defina `MQ
 ## Testes
 
 ```bash
-docker compose run --rm backend python -m pytest tests/ -v
+docker compose run --rm --no-deps backend python -m pytest tests/ -q
 ```
 
-A suíte (973 testes) roda sem Gemini, Firestore, Redis ou MQTT reais: tudo é simulado, e cada teste usa os valores padrão de `app/config.py` (o `.env` não influencia o resultado). Cobre o estado e o frescor dos dados, o prompt, a resiliência do Gemini, a validação do áudio, a voz, as duas rotas, o limite de perguntas, as regras da rega, o agendador (inclusive reinício sem duplicar), a publicação do comando e a entrada MQTT (id do vaso, timestamp, reconexão).
+A suíte (1154 testes) roda sem Gemini, Firestore, Firebase Authentication, Redis ou MQTT reais: tudo é simulado, e cada teste usa os valores padrão de `app/config.py` (o `.env` não influencia o resultado). Cobre o estado e o frescor dos dados, o prompt, a resiliência do Gemini, a validação do áudio, a voz, as duas rotas, o limite de perguntas, as regras da rega, o agendador (inclusive reinício sem duplicar), a publicação do comando e a entrada MQTT (id do vaso, timestamp, reconexão).
 
 Scripts **manuais** (gastam cota do Gemini, por isso não rodam no pytest; precisam do `.env` com `GEMINI_API_KEY`):
 
@@ -126,7 +132,7 @@ Rodar com `docker compose run --rm backend python -m tests.<nome>`. Gravações 
 
 ### `POST /perguntar` (texto)
 
-Cabeçalho `X-API-Key`. Corpo: `{"device_id": "vaso-01", "pergunta": "..."}`. Responde `{texto, estado, tela, modelo, rega}`.
+Cabeçalho `Authorization: Bearer <idToken>` do **dono do vaso** (esta rota também rega por texto). Corpo: `{"device_id": "vaso-01", "pergunta": "..."}`. Responde `{texto, estado, tela, modelo, rega}`. Erros: 401, 403, 404, 422, 429 (limite por usuário), 502. Com `AUTH_LEGADO_API_KEY=true`, aceita também a `X-API-Key` antiga.
 
 ### `POST /audio` (voz)
 
@@ -158,11 +164,11 @@ Funciona nas duas rotas: se a pessoa pedir ("regar daqui a 1 minuto", "cancela a
 
 ### `POST /dispositivos/{device_id}/regar` (botão "Regar agora" do app)
 
-Cabeçalho `X-API-Key`; corpo opcional `{"duracao_s": 7}` (sem ele vale o padrão; menor que 1 ou não inteiro dá 422). Responde `{"resultado": "agendada" | "recusada" | "falhou", "id", "motivo"}`; em `recusada`, `motivo` é o código da regra (`sem_dados`, `offline`, `solo_encharcado`, `bomba_ligada`, `intervalo`, `duracao_grande`...). Erro inesperado: 502. Não usa Gemini nem o limite de perguntas; valem as mesmas regras da rega por voz.
+Cabeçalho `Authorization: Bearer <idToken>` do dono do vaso (401/403/404; no modo legado também a `X-API-Key`); corpo opcional `{"duracao_s": 7}` (sem ele vale o padrão; menor que 1 ou não inteiro dá 422). Responde `{"resultado": "agendada" | "recusada" | "falhou", "id", "motivo"}`; em `recusada`, `motivo` é o código da regra (`sem_dados`, `offline`, `solo_encharcado`, `bomba_ligada`, `intervalo`, `duracao_grande`...). Erro inesperado: 502. Não usa Gemini nem o limite de perguntas; valem as mesmas regras da rega por voz.
 
 ### `POST /dispositivos/{device_id}/atualizar` (pede ao vaso para se atualizar)
 
-Cabeçalho `X-API-Key`; corpo `{"alvo": "wroom" | "s3"}` (outro valor: 422). Versão, URL e hash vêm sempre do registro `firmware/{alvo}`; o app não consegue enviá-los. Responde `{"resultado": "solicitada" | "recusada" | "falhou", "id", "motivo", "versao"}`; recusas: `sem_firmware`, `firmware_invalido`, `sem_dados`, `offline`, `bomba_ligada`, `versao_igual`, `ota_em_curso` (nada é publicado). Grava `devices/{id}.ota` (`solicitada`) numa transação antes de publicar `{"acao":"atualizar",...}` no MQTT (QoS 1, sem retain); atualização parada há mais de `OTA_TIMEOUT_S` (600 s) é considerada travada. Os estados seguintes (baixando, aplicando, ok...) ainda não são escritos.
+Cabeçalho `Authorization: Bearer <idToken>` do dono do vaso (401/403/404; no modo legado também a `X-API-Key`); corpo `{"alvo": "wroom" | "s3"}` (outro valor: 422). Versão, URL e hash vêm sempre do registro `firmware/{alvo}`; o app não consegue enviá-los. Responde `{"resultado": "solicitada" | "recusada" | "falhou", "id", "motivo", "versao"}`; recusas: `sem_firmware`, `firmware_invalido`, `sem_dados`, `offline`, `bomba_ligada`, `versao_igual`, `ota_em_curso` (nada é publicado). Grava `devices/{id}.ota` (`solicitada`) numa transação antes de publicar `{"acao":"atualizar",...}` no MQTT (QoS 1, sem retain); atualização parada há mais de `OTA_TIMEOUT_S` (600 s) é considerada travada. Os estados seguintes (baixando, aplicando, ok...) ainda não são escritos.
 
 ### `POST /dispositivos/{device_id}/reverter` (administração: volta o vaso para a cópia anterior)
 
@@ -186,6 +192,85 @@ Só **sobe** de versão (comparação semver; `1.0.0-rc1` < `1.0.0`). Não atual
 ### `PUT /firmware/{alvo}` (administração do OTA)
 
 Alvo `wroom` ou `s3` (outro: 404). Cabeçalho `X-Admin-Key` (a `API_KEY` do app não vale); `ADMIN_API_KEY` vazia = rota desligada (403). Corpo `{"versao": "1.0.0", "url": "https://github.com/...", "sha256": "<64 hex>", "notas": "opcional"}`; só https, com host em `OTA_HOSTS_PERMITIDOS` (padrão `github.com`). Corpo inválido: 422; versão igual à atual: 409; sucesso: 200 com o registro gravado em `firmware/{alvo}` (o anterior vai para o campo `anterior`). Só registra: nenhum comando é enviado ao vaso (salvo com `OTA_AUTO` ligado, veja abaixo). O status MQTT aceita `fw` e `fw_s3` opcionais, gravados em `devices/{id}`.
+
+## Login e vínculo do vaso
+
+O app faz login com **e-mail e senha** (Firebase Authentication) e manda o ID token em `Authorization: Bearer <idToken>`. Cada vaso tem um dono (`devices/{id}.ownerUid`); um usuário pode ter vários vasos.
+
+| Rota | Como autentica |
+|---|---|
+| `POST /dispositivos/vincular` | token |
+| `POST /dispositivos/{id}/regar` e `/atualizar`, `POST /perguntar` | token **do dono** (ou, no modo legado, `X-API-Key`) |
+| `POST /audio` | `X-API-Key`, como antes (o S3 não faz login) |
+| `/firmware/...` e `POST /dispositivos/{id}/reverter` | `X-Admin-Key`, como antes |
+
+Respostas de autenticação: **401** sem token, com token inválido ou expirado; **403** vaso de outro usuário ou sem dono; **404** vaso inexistente; **502** não deu para conferir o dono (nada é executado); **503** não deu para conferir o token (Google/Firebase fora). O token não é conferido contra revogação: um token revogado vale até expirar (cerca de 1 h). E-mail verificado não é exigido.
+
+> A `X-API-Key` continua abrindo o `/audio`, que lê e rega **qualquer** vaso. Guarde-a só no S3.
+
+### `POST /dispositivos/vincular`
+
+Cabeçalho `Authorization: Bearer <idToken>`; corpo `{"device_id": "vaso-01", "codigo": "ABCD-2345"}` (minúsculas, espaços e hífen são aceitos).
+
+| Código | Quando |
+|---|---|
+| 200 | `{"device_id": "vaso-01", "vinculado": true}` |
+| 401 | sem token válido |
+| 404 | `"código ou vaso inválido"` (não revela se o vaso não existe, já tem dono ou o código está errado) |
+| 409 | o vaso já é seu |
+| 422 | `device_id` ou `codigo` fora do formato |
+| 429 | muitas tentativas (traz `Retry-After`): `VINCULO_MAX_TENTATIVAS` por usuário ou `VINCULO_MAX_TENTATIVAS_IP` por IP, a cada `VINCULO_JANELA_S` |
+| 502 | Firestore indisponível |
+| 503 | `CODIGO_PEPPER` vazio ou Redis indisponível (sem contador, o vínculo é **negado**) |
+
+### Cadastrar o código de um vaso
+
+```bash
+# no seu computador (usa o .env e o serviceAccountKey.json locais; grava no Firestore de verdade)
+docker compose run --rm --no-deps backend python -m scripts.criar_provisionamento vaso-01
+
+# desvincular um vaso que já tem dono (venda, troca, engano) e gerar um código novo
+docker compose run --rm --no-deps backend python -m scripts.criar_provisionamento vaso-01 --redefinir
+```
+
+O código (8 caracteres, sem `0 O 1 I L`) aparece **uma única vez**; no Firestore fica só o HMAC dele em `provisionamento/{deviceId}`. Perdeu? Rode de novo. O `CODIGO_PEPPER` do script precisa ser **igual ao do servidor**, senão o código não será aceito (no Render, dá para rodar `python -m scripts.criar_provisionamento vaso-01` no Shell do serviço). `--redefinir` apaga o dono, mas **não** apaga histórico nem cancela regas já agendadas: o próximo dono vê o histórico.
+
+### Regras do Firestore (`firestore.rules`)
+
+Cada usuário lê só os próprios vasos (documento, `historico` e `agendamentos`, com o dono lido no documento pai; `leitura_atual` é um campo do documento) e o próprio `users/{uid}`. A única escrita permitida ao app é mudar o `status` de um agendamento de `pendente` para `cancelada`. `provisionamento` e `firmware` ficam fechados. O backend usa o Admin SDK, que ignora as regras.
+
+Para publicar: Console do Firebase → Firestore Database → Regras → colar o conteúdo de `firestore.rules` → Publicar. O app precisa listar os vasos com `collection('devices').where('ownerUid', isEqualTo: uid)`; sem o filtro, a consulta é negada.
+
+### Ordem segura de ativação
+
+Antes de começar, no Console do Firebase, ative **Authentication → Sign-in method → E-mail/senha**.
+
+1. **(a) Deploy do backend com `AUTH_LEGADO_API_KEY=true`**, junto com `CODIGO_PEPPER` (`openssl rand -hex 32`) e `PROXIES_CONFIAVEIS=1`. O app antigo continua funcionando. Confira o IP (abaixo) e gere o código de cada vaso.
+2. **(b) Instale o app novo** em todos os celulares; cada pessoa cria a conta e vincula os vasos. Confira no Firestore que todo vaso em uso tem `ownerUid`.
+3. **(c) Publique o `firestore.rules`.** Daqui em diante o app antigo **não lê mais nada**, e vaso sem dono não aparece para ninguém: só publique com o passo (b) completo.
+4. **(d) Desligue o legado** (`AUTH_LEGADO_API_KEY=false`) **e troque a `API_KEY`.** A chave nova fica **só no S3** (a antiga está dentro do APK antigo). Até o firmware do S3 receber a chave nova, o `/audio` dele responde 401.
+
+Enquanto o legado estiver ligado, quem tiver a `X-API-Key` age sobre qualquer vaso sem login: encurte essa fase.
+
+### Conferir em produção se o IP real está sendo lido (`PROXIES_CONFIAVEIS=1`)
+
+O log nunca escreve o IP: a cada tentativa de vínculo sai uma linha com o começo do SHA-256 dele, `tentativa de vínculo: ip#<16 caracteres>, X-Forwarded-For com N entrada(s)`.
+
+1. No Render, com `PROXIES_CONFIAVEIS=1` e `CODIGO_PEPPER` preenchido, faça o deploy.
+2. No computador, descubra seu IP público: `curl -4 -s https://api.ipify.org`
+3. Calcule a marca dele: `printf '%s' "SEU_IP" | sha256sum | cut -c1-16`
+4. Faça uma tentativa **com um código errado** a partir desse computador (o token é o de qualquer usuário do app):
+   ```bash
+   curl -4 -i -X POST https://SEU-BACKEND.onrender.com/dispositivos/vincular \
+     -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+     -d '{"device_id":"vaso-teste","codigo":"AAAAAAAA"}'
+   ```
+   Para obter um `TOKEN` sem o app: `curl -s "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=CHAVE_WEB_DO_FIREBASE" -H "Content-Type: application/json" -d '{"email":"...","password":"...","returnSecureToken":true}'` e use o campo `idToken`.
+5. Nos **Logs** do Render, procure `tentativa de vínculo`. A marca deve ser **igual** à do passo 3. Se for diferente, aumente `PROXIES_CONFIAVEIS` para 2 (no máximo o número de entradas mostrado), faça o deploy e repita.
+6. Teste contra falsificação: repita o passo 4 com `-H "X-Forwarded-For: 1.2.3.4"`. A marca tem que **continuar a mesma** (só o número de entradas sobe). Se virar a de `1.2.3.4`, o valor está alto demais.
+7. Opcional: repita de outra rede (4G); a marca deve mudar.
+
+São até 5 tentativas por usuário a cada 5 minutos; a linha do log sai mesmo quando a resposta é 429.
 
 ## Contrato MQTT
 
@@ -218,9 +303,13 @@ Payload que não bate com o modelo é logado e descartado, sem derrubar o backen
 ```
 devices/{deviceId}
   status, last_seen
+  ownerUid                uid do dono (vazio ou ausente = sem dono)
   leitura_atual: { ph, umidade_solo, temperatura_ar, umidade_ar, bomba_ligada, updated_at }
   historico/{autoId}      ph, umidade_solo, temperatura_ar, umidade_ar, bomba_ligada, timestamp
   agendamentos/{id}       quando, duracao_s, status, origem, motivo, criado_em, atualizado_em
+users/{uid}               email, criado_em
+provisionamento/{deviceId}  codigo_hash (HMAC), vinculado, atualizado_em
+firmware/{alvo}           registro do OTA
 ```
 
 `leitura_atual` é sobrescrito a cada mensagem e o `historico` acumula, no mesmo batch. Os agendamentos têm status `pendente`, `executando`, `concluida`, `cancelada`, `expirada` ou `falhou` (`concluida` = comando publicado). O app pode cancelar uma rega mudando o status de `pendente` para `cancelada`.
@@ -243,7 +332,11 @@ Todas têm padrão; o `.env.example` traz as principais.
 | `GEMINI_MODEL` / `GEMINI_MODEL_FALLBACK` | Modelo principal (padrão `gemini-3.5-flash-lite`) e reserva (`gemini-3.1-flash-lite`, usada se o principal der timeout ou 5xx) |
 | `TTS_MODEL` / `TTS_MODEL_FALLBACK` | Modelos da voz (opcionais) |
 | `TTS_VOICE` / `TTS_ESTILO` / `TTS_SAMPLE_RATE` | Voz, estilo de fala e taxa de amostragem da resposta (opcionais) |
-| `API_KEY` | Chave exigida no `X-API-Key` (vazia = rotas abertas, só para desenvolvimento) |
+| `API_KEY` | Chave exigida no `X-API-Key` do `/audio` (e das rotas do app no modo legado). Vazia = abertas, só para desenvolvimento |
+| `AUTH_LEGADO_API_KEY` | `false` (padrão): regar, atualizar e perguntar exigem o token do dono. `true`: aceitam também a `X-API-Key`, sem checar o dono (só na transição) |
+| `CODIGO_PEPPER` | Segredo do HMAC do código de vínculo (`openssl rand -hex 32`). Vazio (padrão) = vínculo desligado. Trocar invalida os códigos já gerados |
+| `VINCULO_JANELA_S` / `VINCULO_MAX_TENTATIVAS` / `VINCULO_MAX_TENTATIVAS_IP` | Janela do limite de vínculo (padrão 300 s), tentativas por usuário (5) e por IP (20) |
+| `PROXIES_CONFIAVEIS` | Proxies na frente do backend, para achar o IP real no `X-Forwarded-For` (padrão 0; 1 no Render) |
 | `REDIS_URL` | Ex.: `redis://redis:6379/0` (vazia = limite de perguntas desligado) |
 | `LIMITE_PERGUNTAS` / `JANELA_LIMITE_S` | Perguntas permitidas por janela (padrão 10 por 60 s) |
 | `CONTEXTO_TURNOS` / `CONTEXTO_TTL_S` / `CONTEXTO_MAX_CHARS` | Trocas lembradas (padrão 3; 0 desliga), validade em segundos (300) e tamanho máximo de cada fala guardada (300) |
@@ -275,6 +368,7 @@ Todas têm padrão; o `.env.example` traz as principais.
 | Contexto curto da conversa no Redis (últimas 3 trocas, 5 min) | Implementado |
 | Deploy no Render (`$PORT` dinâmico, chave do Firebase como Secret File, EMQX no lugar do Mosquitto) | Implementado (produção) |
 | OTA (registro de firmware, `/atualizar`, `/reverter`, OTA automático) | Implementado e testado com o WROOM |
+| Login (Firebase Authentication), vínculo por código, dono por vaso e `firestore.rules` | Implementado no backend (token real, regras e app com login ainda não testados) |
 | Teste de ponta a ponta com o WROOM e o backend | Concluído |
 | Teste de ponta a ponta com o S3 e o app | Em andamento |
 

@@ -2,16 +2,17 @@
 import asyncio
 import logging
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
 from app.agenda.servico import tratar_acao
 from app.ai.responder import IAError, responder
 from app.ai.tela import decidir_tela
+from app.auth import Usuario, autenticar, checar_dono
 from app.contexto import ler_contexto, salvar_turno
 from app.firebase_client import ler_leitura_segura
 from app.limite import verificar_limite
-from app.seguranca import DEVICE_ID_PADRAO, chave_valida
+from app.seguranca import DEVICE_ID_PADRAO
 
 log = logging.getLogger("greensync.ia")
 router = APIRouter()
@@ -31,12 +32,14 @@ class PerguntaIn(BaseModel):
 
 
 @router.post("/perguntar")
-async def perguntar(body: PerguntaIn, x_api_key: str = Header(default="")):
-    if not chave_valida(x_api_key):
-        raise HTTPException(status_code=401, detail="X-API-Key inválida")
+async def perguntar(body: PerguntaIn, usuario: Usuario | None = Depends(autenticar),
+                    x_api_key: str = Header(default="")):
+    # Esta rota também rega (pedido em texto), então exige o dono do vaso.
+    await checar_dono(usuario, body.device_id)
 
-    # Só chega aqui quem tem chave válida, então chave errada não gasta o limite.
-    espera = await verificar_limite(x_api_key)
+    # Só chega aqui quem é dono do vaso (ou tem a chave, no modo legado), então tentativa recusada
+    # não gasta o limite. Com login, o limite é por usuário; no legado, por chave de API.
+    espera = await verificar_limite(f"uid:{usuario.uid}" if usuario else x_api_key)
     if espera is not None:
         raise HTTPException(
             status_code=429,

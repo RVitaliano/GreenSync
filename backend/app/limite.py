@@ -95,3 +95,44 @@ async def verificar_limite_clipes(x_api_key: str) -> int | None:
     if contagem > settings.wake_limite_clipes_por_min:
         return max(1, math.ceil((janela + 1) * janela_s - agora))
     return None
+
+
+# -------------------------------------------------- tentativas de vínculo ----
+
+class LimiteIndisponivel(Exception):
+    """Sem Redis não dá para contar tentativas: quem chama deve NEGAR."""
+
+
+def _chave_vinculo(tipo: str, valor: str, janela: int) -> str:
+    h = hashlib.sha256(valor.encode()).hexdigest()[:16]
+    return f"vk:{tipo}:{h}:{janela}"
+
+
+async def verificar_limite_vinculo(uid: str, ip: str) -> int | None:
+    """Conta uma tentativa de vínculo para o usuário e para o IP.
+
+    Devolve None se pode seguir, ou os segundos até a próxima janela se um dos dois estourou.
+    Ao contrário do limite de perguntas, aqui a falha é FECHADA: sem Redis, levanta
+    LimiteIndisponivel, para o código do vaso nunca poder ser tentado sem limite.
+    """
+    r = redis_client.get_redis()
+    if r is None:
+        raise LimiteIndisponivel("REDIS_URL vazia")
+
+    agora = _agora()
+    janela_s = max(1, settings.vinculo_janela_s)
+    janela = int(agora // janela_s)
+
+    try:
+        async with r.pipeline(transaction=True) as pipe:
+            for chave in (_chave_vinculo("u", uid, janela), _chave_vinculo("ip", ip, janela)):
+                pipe.incr(chave)
+                pipe.expire(chave, janela_s * 2)
+            por_usuario, _, por_ip, _ = await pipe.execute()
+    except (RedisError, OSError) as e:
+        log.error("Redis indisponível, vínculo negado: %s", type(e).__name__)
+        raise LimiteIndisponivel("Redis fora do ar") from None
+
+    if por_usuario > settings.vinculo_max_tentativas or por_ip > settings.vinculo_max_tentativas_ip:
+        return max(1, math.ceil((janela + 1) * janela_s - agora))
+    return None

@@ -14,6 +14,7 @@ from app.routes.audio import router as audio_router
 from app.routes.dispositivos import router as dispositivos_router
 from app.routes.firmware import router as firmware_router
 from app.routes.ia import router as ia_router
+from app.routes.vinculo import router as vinculo_router
 
 
 def nivel_de_log(nome: str) -> int:
@@ -31,14 +32,26 @@ def avisar_configuracao() -> None:
     if not settings.redis_url:
         logger.warning("REDIS_URL vazia: o limite de perguntas está DESLIGADO")
     if not settings.api_key:
-        logger.warning("API_KEY vazia: /perguntar e /audio estão ABERTAS, sem autenticação "
-                       "(só para desenvolvimento)")
+        logger.warning("API_KEY vazia: /audio está ABERTA (e regar, atualizar e perguntar também, se "
+                       "AUTH_LEGADO_API_KEY=true), sem autenticação (só para desenvolvimento)")
+
+
+def avisar_login() -> None:
+    """Avisos de inicialização do login e do vínculo (nunca escreve o valor de segredo nenhum)."""
+    if settings.auth_legado_api_key:
+        logger.warning("AUTH_LEGADO_API_KEY=true: regar, atualizar e perguntar aceitam a X-API-Key antiga "
+                       "SEM conferir o dono do vaso. Use só durante a transição e depois desligue.")
+    if not settings.codigo_pepper:
+        logger.warning("CODIGO_PEPPER vazio: o vínculo de vasos está DESLIGADO")
+    elif len(settings.codigo_pepper) < PEPPER_TAMANHO_MIN:
+        logger.warning("CODIGO_PEPPER curto: use pelo menos %d caracteres aleatórios", PEPPER_TAMANHO_MIN)
 
 
 # Chaves que ninguém deveria usar em produção (comparação sem diferenciar maiúsculas).
 CHAVES_FRACAS = {"1234", "12345", "123456", "12345678", "senha", "password", "admin", "secret",
                  "segredo", "teste", "test", "changeme", "trocar", "sua_chave_aqui"}
 CHAVE_TAMANHO_MIN = 12
+PEPPER_TAMANHO_MIN = 16
 
 
 def em_producao() -> bool:
@@ -54,7 +67,8 @@ def problemas_de_producao() -> list[str]:
     """Configurações perigosas em produção. Só os NOMES das variáveis, nunca os valores."""
     problemas = []
     if not settings.api_key:
-        problemas.append("API_KEY vazia: /perguntar, /audio e a rega ficariam abertas para qualquer um")
+        problemas.append("API_KEY vazia: /audio (e, no modo legado, as rotas do app) ficaria aberta "
+                         "para qualquer um")
     elif _chave_fraca(settings.api_key):
         problemas.append(f"API_KEY fraca (use pelo menos {CHAVE_TAMANHO_MIN} caracteres aleatórios; "
                          "ex.: openssl rand -hex 24)")
@@ -89,6 +103,7 @@ async def lifespan(app: FastAPI):
     init_firebase()
     avisar_configuracao()
     avisar_firmware()
+    avisar_login()
     task = asyncio.create_task(run_mqtt_subscriber())
     try:
         await agendador.iniciar()   # recarrega as regas pendentes (REQ-FUNC-012)
@@ -106,6 +121,7 @@ app.include_router(ia_router)
 app.include_router(audio_router)
 app.include_router(dispositivos_router)
 app.include_router(firmware_router)
+app.include_router(vinculo_router)
 
 
 @app.get("/")

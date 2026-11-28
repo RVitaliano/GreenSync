@@ -41,6 +41,7 @@ def m(monkeypatch):
 
     monkeypatch.setattr(rota, "ler_leitura_segura", leitura_da_rota)
     monkeypatch.setattr(settings, "api_key", "segredo")
+    monkeypatch.setattr(settings, "auth_legado_api_key", True)   # login por token: ver test_auth.py
 
     # O Gemini e o limite de perguntas NÃO podem ser tocados por esta rota.
     def proibido(*a, **kw):

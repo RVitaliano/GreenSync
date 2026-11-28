@@ -68,6 +68,7 @@ def m(monkeypatch):
 
     monkeypatch.setattr(rota_disp, "ler_leitura_segura", leitura_da_rota)
     monkeypatch.setattr(settings, "api_key", "chave-do-app")
+    monkeypatch.setattr(settings, "auth_legado_api_key", True)   # login por token: ver test_auth.py
     monkeypatch.setattr(settings, "admin_api_key", "admin-secreta")
 
     def proibido(*a, **kw):

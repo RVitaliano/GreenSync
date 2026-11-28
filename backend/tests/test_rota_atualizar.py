@@ -60,6 +60,7 @@ def m(monkeypatch):
 
     monkeypatch.setattr(rota, "ler_leitura_segura", leitura_da_rota)
     monkeypatch.setattr(settings, "api_key", "segredo")
+    monkeypatch.setattr(settings, "auth_legado_api_key", True)   # login por token: ver test_auth.py
 
     def proibido(*a, **kw):
         raise AssertionError("esta rota não pode chamar o Gemini nem o limite de perguntas")

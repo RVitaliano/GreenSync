@@ -50,6 +50,7 @@ def client(monkeypatch):
     monkeypatch.setattr(rota, "ler_contexto", contexto_falso)
     monkeypatch.setattr(rota, "salvar_turno", salvar_falso)
     monkeypatch.setattr(settings, "api_key", "segredo")
+    monkeypatch.setattr(settings, "auth_legado_api_key", True)   # login por token: ver test_auth.py
 
     app = FastAPI()
     app.include_router(rota.router)

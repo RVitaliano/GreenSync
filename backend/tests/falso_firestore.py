@@ -37,7 +37,11 @@ class Tx:
         self.db = db
 
     def set(self, ref, dados, merge=False):
-        self.db.store.setdefault(ref.col, {})[ref.id] = copy.deepcopy(dados)
+        colecao = self.db.store.setdefault(ref.col, {})
+        if merge and ref.id in colecao:                 # merge: preserva os outros campos
+            colecao[ref.id].update(copy.deepcopy(dados))
+        else:
+            colecao[ref.id] = copy.deepcopy(dados)
 
     def update(self, ref, mudanca):
         doc = self.db.store[ref.col][ref.id]
