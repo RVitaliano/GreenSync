@@ -9,9 +9,10 @@ Aplicativo móvel desenvolvido em Flutter para o ecossistema GreenSync. Permite 
 - **Gráficos:** fl_chart
 
 ## ✨ Funcionalidades
-- **Dashboard em tempo real:** temperatura do ar, umidade do ar, umidade do solo, pH e estado da bomba, atualizados por listeners do Firestore, sem recarregar a tela.
-- **Status do vaso:** indica online ou offline, para o usuário não confundir um dado antigo com um dado atual.
-- **Seleção dinâmica:** suporte a múltiplos vasos.
+- **Login:** conta com e-mail e senha (Firebase Authentication).
+- **Meus vasos:** cada usuário vê só os próprios vasos e adiciona um novo pelo id e pelo código.
+- **Painel em tempo real:** temperatura do ar, umidade do ar, umidade do solo, pH e estado da bomba, atualizados por listeners do Firestore, sem recarregar a tela.
+- **Status do vaso:** indica online, offline ou dados desatualizados, para o usuário não confundir um dado antigo com um dado atual.
 - **Histórico em gráficos:** evolução das leituras dos sensores ao longo do tempo.
 - **Provisionamento BLE:** envio das credenciais Wi-Fi para o ESP32 e acompanhamento do resultado da conexão.
 
@@ -37,24 +38,32 @@ Passo a passo no app:
 1. Tenha o Flutter SDK instalado (compatível com Android SDK 37+).
 2. Na pasta do app, instale as dependências: `flutter pub get`
 3. Configure o Firebase localmente: `dart pub global run flutterfire_cli:flutterfire configure`
-4. Execute o projeto: `flutter run`
-
-## 🔌 Backend (rega manual) e OTA automático
-
-O botão **Regar agora** fala com o backend do GreenSync (`POST /dispositivos/{id}/regar`). O endereço e a chave **não ficam no código**: são passados na hora de rodar.
-
-**O app não atualiza firmware.** Quando sai uma versão nova, o **backend atualiza os vasos sozinho** (OTA automático). O app só **mostra** a versão instalada e o andamento; não há botão de atualizar e nenhuma chamada de atualização.
+4. No Console do Firebase, ative **Authentication → Sign-in method → E-mail/senha**.
+5. Execute, informando o endereço do backend:
 
 ```bash
-flutter run --dart-define=API_URL=http://IP_DO_BACKEND:8000 --dart-define=API_KEY=sua_chave
+flutter run --dart-define=API_URL=https://greensync-bbyy.onrender.com
+flutter build apk --release --dart-define=API_URL=https://greensync-bbyy.onrender.com
 ```
 
-- `API_URL`: endereço do backend (ex.: `http://192.168.0.10:8000` na rede local). Se estiver vazia, o botão de rega mostra "Backend não configurado" e não chama nada.
-- `API_KEY`: a mesma `API_KEY` do `.env` do backend (cabeçalho `X-API-Key`), usada **só** na rega. O app **nunca** usa a chave de administrador.
+- `API_URL` é o **único** `--dart-define`. Se estiver vazia, a rega e o cadastro de vaso mostram "Backend não configurado" e não chamam nada.
 - HTTP sem TLS só funciona em **debug** (`android/app/src/debug/AndroidManifest.xml`). Para release, use um backend com HTTPS.
-- Funções do app: **Regar agora** (5 s), selo Online/Offline com a hora da última leitura, **Versão do Firmware** (só leitura) e o envio de Wi-Fi por BLE, que mostra o resultado quando o firmware do vaso responde.
-- **Versão do Firmware** (tela informativa, em tempo real pelo Firestore): versão instalada de cada placa (`fw` e `fw_s3`) e o estado da atualização automática (`devices/{id}.ota.estado`), também resumido no cartão do vaso: "Atualizando o vaso..." (baixando/aplicando), "Vaso atualizado (versão X)", "A atualização falhou, o vaso continua na versão anterior" e "Vaso voltou para a versão anterior". Atualização parada há mais de 10 minutos deixa de mostrar "Atualizando".
-- Cadastrar, retirar ou reverter versões de firmware é feito só pelo administrador, direto no backend.
+
+## 👤 Login e vasos
+
+1. Crie uma conta (e-mail e senha) ou entre.
+2. Em **Meus vasos**, toque em **Adicionar vaso** e informe o id (ex.: `vaso-01`) e o código do vaso (ex.: `ABCD-2345`; minúsculas, espaços e hífen são aceitos). Quem gera o código é o administrador, no backend.
+3. Toque no vaso para abrir o painel.
+
+A lista usa `devices` filtrado por `ownerUid`: sem esse filtro, as regras do Firestore negam a consulta. O botão de sair fica no topo da lista.
+
+## 🔌 Backend e Firestore
+
+- O app chama só `POST /dispositivos/vincular` e `POST /dispositivos/{id}/regar`, com `Authorization: Bearer <ID token do Firebase>` (um único ponto: `lib/api.dart`). **Não há chave compartilhada** no app, nem chave de administrador.
+- Num 401, o app renova o token uma vez e repete; se continuar 401, volta ao login. Um 503 é temporário: só pede para tentar de novo.
+- Do Firestore o app **só lê** (vaso, histórico e estado do OTA); não grava nada.
+- **O app não atualiza firmware.** Quando sai uma versão nova, o backend atualiza os vasos sozinho. A tela **Versão do Firmware** só mostra a versão instalada de cada placa (`fw`, `fw_s3`) e o andamento (`devices/{id}.ota.estado`): "Atualizando o vaso...", "Vaso atualizado (versão X)", "A atualização falhou, o vaso continua na versão anterior" e "Vaso voltou para a versão anterior". Atualização parada há mais de 10 minutos deixa de mostrar "Atualizando".
+- Cancelar regas agendadas pelo app ainda não existe.
 
 ### Testes
 
@@ -62,4 +71,4 @@ flutter run --dart-define=API_URL=http://IP_DO_BACKEND:8000 --dart-define=API_KE
 flutter test
 ```
 
-`test/mensagens_test.dart`, `test/api_test.dart`, `test/status_vaso_test.dart`, `test/ota_logica_test.dart` e `test/ota_texto_test.dart` são testes unitários puros (sem Firebase nem rede). O `test/widget_test.dart` original é o exemplo do contador do Flutter e não corresponde a este app.
+Os testes em `test/` são unitários (sem Firebase nem rede): mensagens, cliente do backend (com `MockClient` e token falso), login e vínculo, status do vaso, estado do OTA e validação do Wi-Fi.

@@ -135,3 +135,98 @@ NotificacaoWifi? interpretarNotificacaoWifi(String texto) {
   }
   return null;
 }
+
+// ------------------------------------------------------------------ login ----
+
+const String msgFacaLogin = 'Entre na sua conta para continuar';
+const String msgSessaoExpirada = 'Sua sessão expirou. Entre de novo.';
+
+/// Frase para o código de erro do Firebase Authentication.
+String mensagemErroAuth(String codigo) {
+  switch (codigo) {
+    case 'email-already-in-use':
+      return 'Este e-mail já tem uma conta. Use "Entrar".';
+    case 'weak-password':
+      return 'Senha fraca: use pelo menos 6 caracteres.';
+    case 'wrong-password':
+    case 'invalid-credential':
+    case 'INVALID_LOGIN_CREDENTIALS':
+      return 'E-mail ou senha incorretos.';
+    case 'user-not-found':
+      return 'Não encontrei uma conta com este e-mail.';
+    case 'invalid-email':
+      return 'E-mail inválido.';
+    case 'user-disabled':
+      return 'Esta conta foi desativada.';
+    case 'too-many-requests':
+      return 'Muitas tentativas. Aguarde um pouco e tente de novo.';
+    case 'network-request-failed':
+      return 'Sem conexão com a internet. Verifique a rede.';
+    case 'operation-not-allowed':
+      return 'O login por e-mail e senha não está ativado.';
+    default:
+      return 'Não consegui entrar agora. Tente de novo.';
+  }
+}
+
+String? validarEmail(String email) {
+  final e = email.trim();
+  if (e.isEmpty) return 'Informe o e-mail';
+  if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(e)) return 'E-mail inválido';
+  return null;
+}
+
+/// No cadastro, o Firebase exige pelo menos 6 caracteres.
+String? validarSenha(String senha, {required bool cadastro}) {
+  if (senha.isEmpty) return 'Informe a senha';
+  if (cadastro && senha.length < 6) return 'A senha precisa de pelo menos 6 caracteres';
+  return null;
+}
+
+// ------------------------------------------------------- vasos e vínculo ----
+
+const String msgVasoNaoEhSeu = 'Este vaso não é seu';
+const String msgVasoInexistente = 'Vaso não encontrado';
+const String msgSemAcessoAoVaso = 'Você não tem acesso a este vaso';
+const String msgVasoAdicionado = 'Vaso adicionado!';
+const String msgVasoJaSeu = 'Este vaso já está na sua lista';
+const String msgCodigoInvalido = 'Código ou vaso inválido. Confira e tente de novo.';
+const String msgDadosVinculo = 'Confira o id do vaso e o código.';
+const String msgVinculoIndisponivel =
+    'Não consegui adicionar o vaso agora. Tente de novo em instantes.';
+
+/// Aceita minúsculas, espaços e hífen: "abcd-2345" vira "ABCD2345".
+String normalizarCodigoVinculo(String digitado) =>
+    digitado.replaceAll(RegExp(r'[\s-]'), '').toUpperCase();
+
+/// Mesma regra do backend: letras, números, "-" e "_", até 64 caracteres.
+String? validarIdVaso(String id) {
+  final v = id.trim();
+  if (v.isEmpty) return 'Informe o id do vaso';
+  if (!RegExp(r'^[A-Za-z0-9_-]{1,64}$').hasMatch(v)) {
+    return 'Use só letras, números, "-" e "_"';
+  }
+  return null;
+}
+
+String? validarCodigoVinculo(String digitado) {
+  final c = normalizarCodigoVinculo(digitado);
+  if (c.isEmpty) return 'Informe o código do vaso';
+  if (c.length > 32) return 'Código longo demais';
+  return null;
+}
+
+/// "45 segundos", "1 minuto", "5 minutos" (minutos arredondados para cima).
+String descreverEspera(int segundos) {
+  if (segundos < 60) return '$segundos ${segundos == 1 ? 'segundo' : 'segundos'}';
+  final minutos = (segundos / 60).ceil();
+  return '$minutos ${minutos == 1 ? 'minuto' : 'minutos'}';
+}
+
+/// [esperaS] vem do cabeçalho Retry-After (null se não veio).
+String mensagemMuitasTentativas(int? esperaS) {
+  if (esperaS == null || esperaS <= 0) {
+    return 'Muitas tentativas. Aguarde alguns minutos e tente de novo.';
+  }
+  return 'Muitas tentativas. Tente de novo em ${descreverEspera(esperaS)}.';
+}
