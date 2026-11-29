@@ -88,8 +88,33 @@ const String msgVasoNaoEncontrado =
     'Vaso não encontrado. Ele está ligado e longe do Wi-Fi conhecido?';
 const String msgSemRespostaDoVaso = 'Sem resposta do vaso';
 const String msgEnviadoSemConfirmacao = 'Enviado (o vaso não confirma)';
-const String msgErroNaConexao = 'Erro na conexão';
 const String msgPermissaoBluetooth = 'Permita o Bluetooth para configurar o vaso';
+const String msgComoPermitir =
+    'Nas configurações do app, libere "Dispositivos por perto" (no Android 11 ou anterior, "Localização").';
+const String msgBluetoothDesligado = 'O Bluetooth está desligado';
+const String msgComoLigarBluetooth = 'Ligue o Bluetooth para configurar o vaso.';
+const String msgBluetoothLigado = 'Bluetooth ligado. Toque em "Enviar para o vaso".';
+const String msgNaoLigouBluetooth = 'Não consegui ligar. Ligue o Bluetooth nas configurações do celular.';
+const String msgNaoAbriuConfiguracoes = 'Não consegui abrir as configurações. Abra pelo menu do celular.';
+const String msgSemBluetooth = 'Este celular não tem Bluetooth disponível';
+const String msgModoBle =
+    'O vaso só aparece quando não tem rede salva ou depois de 4 falhas seguidas de Wi-Fi.';
+const String msgDicaLocalizacao =
+    'No Android 11 ou anterior, a busca também precisa da permissão de localização.';
+const String msgFalhaNaBusca = 'Não consegui procurar o vaso';
+const String msgComoBuscar = 'Confira se o Bluetooth e a localização do celular estão ligados.';
+const String msgFalhaAoConectar = 'Não consegui conectar ao vaso';
+const String msgChegueMaisPerto = 'Chegue mais perto do vaso e tente de novo.';
+const String msgServicoAusente = 'O aparelho não tem o serviço de Wi-Fi esperado';
+const String msgFalhaAoEnviar = 'Não consegui enviar o Wi-Fi ao vaso';
+const String msgConexaoPerdida = 'Conexão perdida';
+const String msgNaoSeiSeSalvou =
+    'Não sei se o vaso salvou a rede. Confira se ele aparece online no painel.';
+const String msgRespostaInesperada = 'Resposta inesperada do vaso';
+const String msgWifiConectado = 'Conectado ao Wi-Fi!';
+const String msgDesconectado = 'Desconectado';
+
+String mensagemConectadoAo(String nome) => 'Conectado ao $nome';
 
 /// Confere o SSID e a senha antes de enviar ao vaso. Devolve null se estiver ok, ou a mensagem.
 /// O vaso recebe "ssid,senha", então o SSID não pode ter vírgula; a senha pode.
@@ -112,14 +137,15 @@ class NotificacaoWifi {
   const NotificacaoWifi(this.status, {required this.terminal, required this.sucesso});
 }
 
-/// Interpreta "conectando", "ok" e "erro:*". Devolve null para texto desconhecido (ignorado).
+/// Interpreta "conectando", "ok" e "erro:*". Devolve null para texto desconhecido, que não encerra
+/// a espera. O que não é do protocolo também aparece na tela como veio (ver `textoCru`).
 NotificacaoWifi? interpretarNotificacaoWifi(String texto) {
   final t = texto.trim().toLowerCase();
   if (t == 'conectando') {
     return const NotificacaoWifi('Vaso conectando ao Wi-Fi…', terminal: false, sucesso: false);
   }
   if (t == 'ok') {
-    return const NotificacaoWifi('Conectado ao Wi-Fi!', terminal: true, sucesso: true);
+    return const NotificacaoWifi(msgWifiConectado, terminal: true, sucesso: true);
   }
   if (t.startsWith('erro:')) {
     switch (t) {

@@ -28,9 +28,13 @@ O vaso aparece como **`GreenSync_BLE`** quando não tem rede salva ou depois de 
 | Notificações | `conectando`, `ok` ou `erro:senha`, `erro:rede`, `erro:timeout` |
 
 Passo a passo no app:
-1. Ligue o Bluetooth e conceda as permissões de Bluetooth (e de localização, em versões antigas do Android).
-2. Procure o dispositivo `GreenSync_BLE` e conecte.
-3. Informe a rede (2,4 GHz) e a senha. O vaso só salva a rede depois de conectar com sucesso; com a senha errada, ele avisa `erro:senha` e mantém a rede anterior.
+1. Abra o painel do vaso, informe a rede (2,4 GHz) e a senha.
+2. Toque em **Enviar para o vaso**. O app pede as permissões de Bluetooth (e de localização, em versões antigas do Android), procura o `GreenSync_BLE` por até 15 s, conecta, envia e espera a resposta por até 45 s.
+3. O vaso só salva a rede depois de conectar com sucesso; com a senha errada, ele avisa `erro:senha` e mantém a rede anterior.
+
+A tela mostra cada etapa (procurando, encontrado, conectando, **conectado**, enviando, resposta e desconectado) e avisa na hora ao conectar e se a conexão cair. Nas falhas há **Tentar de novo** e, conforme o caso, **Ligar Bluetooth** ou **Abrir configurações**. Qualquer texto do vaso fora da lista acima aparece como **Resposta inesperada do vaso**, do jeito que chegou.
+
+No código: `lib/ble_transporte.dart` (Bluetooth), `lib/ble_controlador.dart` (fluxo), `lib/ble_estado.dart` (estado por aparelho; um novo ESP entra como outro `PerfilBle`) e `lib/ble_wifi_card.dart` (tela).
 
 > **Segurança:** a senha trafega sem criptografia pelo BLE, e a conexão é curta e feita ao lado do vaso. O pareamento com PIN fica como melhoria futura.
 
@@ -71,4 +75,4 @@ A lista usa `devices` filtrado por `ownerUid`: sem esse filtro, as regras do Fir
 flutter test
 ```
 
-Os testes em `test/` são unitários (sem Firebase nem rede): mensagens, cliente do backend (com `MockClient` e token falso), login e vínculo, status do vaso, estado do OTA e validação do Wi-Fi.
+Os testes em `test/` rodam sem Firebase, rede nem Bluetooth: mensagens, cliente do backend (com `MockClient` e token falso), login e vínculo, status do vaso, estado do OTA, validação do Wi-Fi e o fluxo e a tela do BLE (com o Bluetooth falso de `test/ble_falso.dart`).
