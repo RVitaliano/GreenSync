@@ -1,0 +1,19 @@
+#pragma once
+// Wi-Fi 2,4 GHz
+#define WIFI_SSID        ""
+#define WIFI_SENHA       ""
+
+// Backend (Render) e identificação do vaso
+#define BACKEND_URL      ""
+#define API_KEY          ""
+#define ID_VASO          ""
+#define TLS_INSEGURO     1        // 1 = não valida o certificado
+
+// Áudio
+#define MIC_SHIFT        14       // sensibilidade do microfone: menor = mais alto (11 a 16)
+#define AMP_GANHO        1.0f     // volume do alto-falante (1.0 = seguro para falante de 1 W)
+#define GRAVACAO_MAX_S   15       // o backend aceita até 15 s
+#define GRAVACAO_WAKE_MS 3500     // tempo de gravação (ms) após falar "Hi, ESP"
+
+// Tela
+#define TELA_DADOS_MS    8000     // quanto tempo os dados ficam na tela depois da resposta
