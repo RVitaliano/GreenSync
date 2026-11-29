@@ -88,8 +88,33 @@ const String msgVasoNaoEncontrado =
     'Vaso não encontrado. Ele está ligado e longe do Wi-Fi conhecido?';
 const String msgSemRespostaDoVaso = 'Sem resposta do vaso';
 const String msgEnviadoSemConfirmacao = 'Enviado (o vaso não confirma)';
-const String msgErroNaConexao = 'Erro na conexão';
 const String msgPermissaoBluetooth = 'Permita o Bluetooth para configurar o vaso';
+const String msgComoPermitir =
+    'Nas configurações do app, libere "Dispositivos por perto" (no Android 11 ou anterior, "Localização").';
+const String msgBluetoothDesligado = 'O Bluetooth está desligado';
+const String msgComoLigarBluetooth = 'Ligue o Bluetooth para configurar o vaso.';
+const String msgBluetoothLigado = 'Bluetooth ligado. Toque em "Enviar para o vaso".';
+const String msgNaoLigouBluetooth = 'Não consegui ligar. Ligue o Bluetooth nas configurações do celular.';
+const String msgNaoAbriuConfiguracoes = 'Não consegui abrir as configurações. Abra pelo menu do celular.';
+const String msgSemBluetooth = 'Este celular não tem Bluetooth disponível';
+const String msgModoBle =
+    'O vaso só aparece quando não tem rede salva ou depois de 4 falhas seguidas de Wi-Fi.';
+const String msgDicaLocalizacao =
+    'No Android 11 ou anterior, a busca também precisa da permissão de localização.';
+const String msgFalhaNaBusca = 'Não consegui procurar o vaso';
+const String msgComoBuscar = 'Confira se o Bluetooth e a localização do celular estão ligados.';
+const String msgFalhaAoConectar = 'Não consegui conectar ao vaso';
+const String msgChegueMaisPerto = 'Chegue mais perto do vaso e tente de novo.';
+const String msgServicoAusente = 'O aparelho não tem o serviço de Wi-Fi esperado';
+const String msgFalhaAoEnviar = 'Não consegui enviar o Wi-Fi ao vaso';
+const String msgConexaoPerdida = 'Conexão perdida';
+const String msgNaoSeiSeSalvou =
+    'Não sei se o vaso salvou a rede. Confira se ele aparece online no painel.';
+const String msgRespostaInesperada = 'Resposta inesperada do vaso';
+const String msgWifiConectado = 'Conectado ao Wi-Fi!';
+const String msgDesconectado = 'Desconectado';
+
+String mensagemConectadoAo(String nome) => 'Conectado ao $nome';
 
 /// Confere o SSID e a senha antes de enviar ao vaso. Devolve null se estiver ok, ou a mensagem.
 /// O vaso recebe "ssid,senha", então o SSID não pode ter vírgula; a senha pode.
@@ -112,14 +137,15 @@ class NotificacaoWifi {
   const NotificacaoWifi(this.status, {required this.terminal, required this.sucesso});
 }
 
-/// Interpreta "conectando", "ok" e "erro:*". Devolve null para texto desconhecido (ignorado).
+/// Interpreta "conectando", "ok" e "erro:*". Devolve null para texto desconhecido, que não encerra
+/// a espera. O que não é do protocolo também aparece na tela como veio (ver `textoCru`).
 NotificacaoWifi? interpretarNotificacaoWifi(String texto) {
   final t = texto.trim().toLowerCase();
   if (t == 'conectando') {
     return const NotificacaoWifi('Vaso conectando ao Wi-Fi…', terminal: false, sucesso: false);
   }
   if (t == 'ok') {
-    return const NotificacaoWifi('Conectado ao Wi-Fi!', terminal: true, sucesso: true);
+    return const NotificacaoWifi(msgWifiConectado, terminal: true, sucesso: true);
   }
   if (t.startsWith('erro:')) {
     switch (t) {
@@ -134,4 +160,99 @@ NotificacaoWifi? interpretarNotificacaoWifi(String texto) {
     }
   }
   return null;
+}
+
+// ------------------------------------------------------------------ login ----
+
+const String msgFacaLogin = 'Entre na sua conta para continuar';
+const String msgSessaoExpirada = 'Sua sessão expirou. Entre de novo.';
+
+/// Frase para o código de erro do Firebase Authentication.
+String mensagemErroAuth(String codigo) {
+  switch (codigo) {
+    case 'email-already-in-use':
+      return 'Este e-mail já tem uma conta. Use "Entrar".';
+    case 'weak-password':
+      return 'Senha fraca: use pelo menos 6 caracteres.';
+    case 'wrong-password':
+    case 'invalid-credential':
+    case 'INVALID_LOGIN_CREDENTIALS':
+      return 'E-mail ou senha incorretos.';
+    case 'user-not-found':
+      return 'Não encontrei uma conta com este e-mail.';
+    case 'invalid-email':
+      return 'E-mail inválido.';
+    case 'user-disabled':
+      return 'Esta conta foi desativada.';
+    case 'too-many-requests':
+      return 'Muitas tentativas. Aguarde um pouco e tente de novo.';
+    case 'network-request-failed':
+      return 'Sem conexão com a internet. Verifique a rede.';
+    case 'operation-not-allowed':
+      return 'O login por e-mail e senha não está ativado.';
+    default:
+      return 'Não consegui entrar agora. Tente de novo.';
+  }
+}
+
+String? validarEmail(String email) {
+  final e = email.trim();
+  if (e.isEmpty) return 'Informe o e-mail';
+  if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(e)) return 'E-mail inválido';
+  return null;
+}
+
+/// No cadastro, o Firebase exige pelo menos 6 caracteres.
+String? validarSenha(String senha, {required bool cadastro}) {
+  if (senha.isEmpty) return 'Informe a senha';
+  if (cadastro && senha.length < 6) return 'A senha precisa de pelo menos 6 caracteres';
+  return null;
+}
+
+// ------------------------------------------------------- vasos e vínculo ----
+
+const String msgVasoNaoEhSeu = 'Este vaso não é seu';
+const String msgVasoInexistente = 'Vaso não encontrado';
+const String msgSemAcessoAoVaso = 'Você não tem acesso a este vaso';
+const String msgVasoAdicionado = 'Vaso adicionado!';
+const String msgVasoJaSeu = 'Este vaso já está na sua lista';
+const String msgCodigoInvalido = 'Código ou vaso inválido. Confira e tente de novo.';
+const String msgDadosVinculo = 'Confira o id do vaso e o código.';
+const String msgVinculoIndisponivel =
+    'Não consegui adicionar o vaso agora. Tente de novo em instantes.';
+
+/// Aceita minúsculas, espaços e hífen: "abcd-2345" vira "ABCD2345".
+String normalizarCodigoVinculo(String digitado) =>
+    digitado.replaceAll(RegExp(r'[\s-]'), '').toUpperCase();
+
+/// Mesma regra do backend: letras, números, "-" e "_", até 64 caracteres.
+String? validarIdVaso(String id) {
+  final v = id.trim();
+  if (v.isEmpty) return 'Informe o id do vaso';
+  if (!RegExp(r'^[A-Za-z0-9_-]{1,64}$').hasMatch(v)) {
+    return 'Use só letras, números, "-" e "_"';
+  }
+  return null;
+}
+
+String? validarCodigoVinculo(String digitado) {
+  final c = normalizarCodigoVinculo(digitado);
+  if (c.isEmpty) return 'Informe o código do vaso';
+  if (c.length > 32) return 'Código longo demais';
+  return null;
+}
+
+/// "45 segundos", "1 minuto", "5 minutos" (minutos arredondados para cima).
+String descreverEspera(int segundos) {
+  if (segundos < 60) return '$segundos ${segundos == 1 ? 'segundo' : 'segundos'}';
+  final minutos = (segundos / 60).ceil();
+  return '$minutos ${minutos == 1 ? 'minuto' : 'minutos'}';
+}
+
+/// [esperaS] vem do cabeçalho Retry-After (null se não veio).
+String mensagemMuitasTentativas(int? esperaS) {
+  if (esperaS == null || esperaS <= 0) {
+    return 'Muitas tentativas. Aguarde alguns minutos e tente de novo.';
+  }
+  return 'Muitas tentativas. Tente de novo em ${descreverEspera(esperaS)}.';
 }

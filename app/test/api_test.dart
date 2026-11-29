@@ -11,7 +11,8 @@ ApiGreenSync api(MockClient client, {String url = 'http://backend:8000', Duratio
     ApiGreenSync(
       client: client,
       baseUrl: url,
-      chave: 'chave-teste',
+      obterToken: ({bool forcar = false}) async => 'token-teste',
+      aoPerderSessao: () async {},
       timeout: timeout ?? const Duration(seconds: 15),
     );
 
@@ -32,7 +33,7 @@ void main() {
       await api(c).regar('vaso-01', duracaoS: 5);
       expect(visto.method, 'POST');
       expect(visto.url.toString(), 'http://backend:8000/dispositivos/vaso-01/regar');
-      expect(visto.headers['X-API-Key'], 'chave-teste');
+      expect(visto.headers['Authorization'], 'Bearer token-teste');
       expect(visto.headers['Content-Type'], startsWith('application/json'));
       expect(jsonDecode(visto.body), {'duracao_s': 5});
       expect((jsonDecode(visto.body) as Map)['duracao_s'], isA<int>());
