@@ -6,6 +6,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
+# Scripts de administração (ex.: cadastrar o código de vínculo de um vaso).
+COPY scripts ./scripts
 
 # Local: 8000 (padrão de ${PORT:-8000} abaixo). No Render a porta vem da variável PORT.
 EXPOSE 8000

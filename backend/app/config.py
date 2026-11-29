@@ -86,6 +86,21 @@ class Settings(BaseSettings):
     # --- API HTTP ---
     api_key: str = ""  # se vazia, a rota fica aberta (só para desenvolvimento)
 
+    # --- Login (Firebase Authentication) e vínculo do vaso ao usuário ---
+    # True SÓ durante a transição: as rotas do app (regar, atualizar, perguntar) também aceitam a
+    # X-API-Key antiga, sem conferir o dono do vaso. False (padrão): só o ID token vale.
+    auth_legado_api_key: bool = False
+    # Segredo do HMAC do código de vínculo. Vazio = vínculo DESLIGADO (503). O script que cadastra o
+    # código precisa usar o MESMO valor do servidor.
+    codigo_pepper: str = ""
+    # Limite de tentativas de vínculo (Redis). Sem Redis, o vínculo é negado.
+    vinculo_janela_s: int = 300
+    vinculo_max_tentativas: int = 5        # por usuário, em cada janela
+    vinculo_max_tentativas_ip: int = 20    # por endereço IP, em cada janela
+    # Quantos proxies confiáveis há na frente do backend (0 local; 1 no Render). Com N > 0, o IP do
+    # cliente é o N-ésimo de trás para frente no X-Forwarded-For.
+    proxies_confiaveis: int = 0
+
     # --- OTA (registro de firmware) ---
     # Chave da rota de administração (X-Admin-Key). Aqui o padrão é FECHADO: vazia = rota desligada (403).
     admin_api_key: str = ""

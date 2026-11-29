@@ -1,0 +1,74 @@
+// Regras do Firestore do GreenSync: cada usuário só lê o que é dele.
+//
+// Quem grava é o backend (Admin SDK), que IGNORA estas regras. Elas valem só para o app.
+//
+// Esquema que o backend grava (ver backend/README.md, "Firestore"):
+//
+//   devices/{deviceId}                     documento do vaso
+//       ownerUid                           uid do dono (vazio ou ausente = sem dono)
+//       status, last_seen, fw, fw_s3, ota, ota_auto
+//       leitura_atual: {...}               MAPA dentro do documento, não é subcoleção:
+//                                          quem lê o documento lê a leitura atual junto
+//   devices/{deviceId}/historico/{id}      subcoleção (não tem ownerUid: vale o do vaso, o pai)
+//   devices/{deviceId}/agendamentos/{id}   subcoleção (idem). Campos: quando, duracao_s, status,
+//                                          origem, motivo, criado_em, atualizado_em
+//   users/{uid}                            email, criado_em
+//   provisionamento/{deviceId}             codigo_hash, vinculado (só o backend)
+//   firmware/{alvo}                        registro do OTA (só o backend)
+//
+// Consequência para o app: listar vasos exige filtrar pelo dono, senão a consulta inteira é negada:
+//   collection('devices').where('ownerUid', isEqualTo: uid)
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function logado() {
+      return request.auth != null;
+    }
+
+    match /devices/{deviceId} {
+      // O dono do vaso, lido no documento pai (usado pelas subcoleções).
+      function donoDoVaso() {
+        return logado()
+          && get(/databases/$(database)/documents/devices/$(deviceId)).data.ownerUid == request.auth.uid;
+      }
+
+      // Documento do vaso (inclui o mapa leitura_atual). Sem ownerUid, a comparação falha e nega.
+      allow read: if logado() && resource.data.ownerUid == request.auth.uid;
+      allow write: if false;
+
+      match /historico/{leituraId} {
+        allow read: if donoDoVaso();
+        allow write: if false;
+      }
+
+      match /agendamentos/{agendamentoId} {
+        allow read: if donoDoVaso();
+        // A ÚNICA escrita permitida ao app: cancelar uma rega pendente do próprio vaso,
+        // mudando só o campo status.
+        allow update: if donoDoVaso()
+          && resource.data.status == 'pendente'
+          && request.resource.data.status == 'cancelada'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+        allow create, delete: if false;
+      }
+    }
+
+    match /users/{uid} {
+      allow read: if logado() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // Códigos de vínculo: nenhum acesso pelo app.
+    match /provisionamento/{deviceId} {
+      allow read, write: if false;
+    }
+
+    // Todo o resto (inclusive firmware/{alvo}) é negado.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

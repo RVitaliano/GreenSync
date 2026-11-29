@@ -2,15 +2,16 @@
 import logging
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Path
+from fastapi import APIRouter, Depends, HTTPException, Path
 from pydantic import BaseModel, Field, StrictInt
 
 from app.agenda.servico import regar_agora
 from app.ai.estado import avaliar_estado
+from app.auth import exigir_dono
 from app.firebase_client import ler_leitura_segura
 from app.ota.servico import solicitar_atualizacao, solicitar_reversao
 from app.routes.firmware import exigir_admin
-from app.seguranca import DEVICE_ID_PADRAO, chave_valida
+from app.seguranca import DEVICE_ID_PADRAO
 
 log = logging.getLogger("greensync.dispositivos")
 router = APIRouter()
@@ -21,15 +22,11 @@ class RegaIn(BaseModel):
     duracao_s: Optional[StrictInt] = Field(default=None, ge=1)
 
 
-@router.post("/dispositivos/{device_id}/regar")
+@router.post("/dispositivos/{device_id}/regar", dependencies=[Depends(exigir_dono)])
 async def regar(
     body: Optional[RegaIn] = None,
     device_id: str = Path(pattern=DEVICE_ID_PADRAO),
-    x_api_key: str = Header(default=""),
 ):
-    if not chave_valida(x_api_key):
-        raise HTTPException(status_code=401, detail="X-API-Key inválida")
-
     # Sem Gemini, Redis nem limite de perguntas: o intervalo mínimo e a trava do
     # agendador já protegem a bomba.
     try:
@@ -47,15 +44,11 @@ class AtualizarIn(BaseModel):
     alvo: Literal["wroom", "s3"]
 
 
-@router.post("/dispositivos/{device_id}/atualizar")
+@router.post("/dispositivos/{device_id}/atualizar", dependencies=[Depends(exigir_dono)])
 async def atualizar(
     body: AtualizarIn,
     device_id: str = Path(pattern=DEVICE_ID_PADRAO),
-    x_api_key: str = Header(default=""),
 ):
-    if not chave_valida(x_api_key):
-        raise HTTPException(status_code=401, detail="X-API-Key inválida")
-
     try:
         leitura = await ler_leitura_segura(device_id)
         estado = avaliar_estado(leitura)

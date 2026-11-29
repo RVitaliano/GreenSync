@@ -11,6 +11,7 @@ services:
     volumes:
       - ./app:/app/app
       - ./tests:/app/tests
+      - ./scripts:/app/scripts
       - ./serviceAccountKey.json:/app/serviceAccountKey.json:ro
     depends_on:
       - mosquitto
