@@ -12,7 +12,7 @@
             <div class="titulo-branco">PROJETO GREENSYNC</div>
         </div>
         <nav class="menu-branco">
-            <a href="index.html" class="ativo">Home</a>
+            <a href="./" class="ativo">Home</a>
             <a href="plataforma.html">Plataforma</a>
             <a href="dispositivo.html">Dispositivo</a>
             <a href="aplicativo.html">Aplicativo</a>
@@ -25,15 +25,15 @@
 
         <section>
             <h2>Visão Geral</h2>
-            <p>O <strong>GreenSync</strong> é um vaso inteligente que monitora pH do solo, umidade do solo, temperatura e umidade do ar, rega a planta por comando (aplicativo, voz ou agenda) e sincroniza os dados em tempo real com um aplicativo mobile. Projeto acadêmico do <strong>Grupo GreenSync</strong> (Faculdade Nova Roma), desenvolvido por 3 integrantes divididos nas frentes de hardware/firmware, backend e aplicativo.</p>
-            <p>O sistema utiliza dois microcontroladores: um <strong>ESP32-WROOM</strong> (sensores, bomba, MQTT, BLE e OTA) e um <strong>Seeed XIAO ESP32-S3</strong> (voz e display, via HTTP). Toda a lógica de negócio — validação, persistência, IA (Google Gemini), agendamento de regas e controle de atualizações — fica centralizada no backend, enquanto o firmware aplica limites próprios de segurança.</p>
+            <p>O <strong>GreenSync</strong> é um vaso inteligente que monitora pH do solo, umidade do solo, temperatura e umidade do ar, rega a planta por comando (aplicativo, voz ou agenda) e sincroniza os dados em tempo real com um aplicativo mobile com login por usuário — cada pessoa vê e comanda apenas os próprios vasos. Projeto acadêmico do <strong>Grupo GreenSync</strong> (Faculdade Nova Roma), desenvolvido por 3 integrantes divididos nas frentes de hardware/firmware, backend e aplicativo.</p>
+            <p>O sistema utiliza dois microcontroladores: um <strong>ESP32-WROOM</strong> (sensores, bomba, MQTT, BLE e OTA) e um <strong>Seeed XIAO ESP32-S3</strong> (voz, palavra de ativação "Hi, ESP", display OLED e BLE próprio, via HTTPS). Toda a lógica de negócio — validação, persistência, autenticação, IA (Google Gemini para entendimento e TTS), agendamento de regas e gestão de OTA — fica centralizada no backend, enquanto o firmware aplica limites próprios de segurança.</p>
         </section>
 
         <section>
             <h2>Fases do Projeto</h2>
             <ul>
-                <li><strong>V1:</strong> Vaso do ESP32-WROOM completo — sensores (DHT22, YL-69 e pH simulado), bomba acionada por comando validado, sincronização em tempo real (Wi-Fi → MQTT → Backend → Firebase), aplicativo Flutter, configuração de Wi-Fi via Bluetooth (BLE) e atualização de firmware pela rede (OTA com rollback).</li>
-                <li><strong>V2:</strong> Integração do ESP32-S3 com microfone, alto-falante, palavra de ativação local ("Hi ESP") e display OLED, habilitando o assistente que responde como a própria planta e agenda regas por comando de voz.</li>
+                <li><strong>V1:</strong> Vaso do ESP32-WROOM completo — sensores (DHT22, YL-69 e pH simulado), bomba acionada exclusivamente por comando validado, sincronização em tempo real (Wi-Fi → MQTT → Backend → Firebase), aplicativo Flutter com login e vínculo do vaso por código, configuração de Wi-Fi via Bluetooth (BLE) e atualização de firmware pela rede (OTA com rollback).</li>
+                <li><strong>V2:</strong> Integração do ESP32-S3 com microfone, alto-falante, palavra de ativação local ("Hi, ESP"), display OLED e BLE próprio, habilitando o assistente que responde como a própria planta e agenda regas por comando de voz.</li>
             </ul>
         </section>
 
@@ -48,32 +48,70 @@
                 </thead>
                 <tbody>
                     <tr>
-                        <td>Backend (MQTT, Firestore, Redis)</td>
+                        <td>Backend (MQTT, validação, Firestore, Redis)</td>
                         <td><span class="badge badge-ok">Implementado (Produção no Render)</span></td>
                     </tr>
                     <tr>
-                        <td>Backend (IA <code>/perguntar</code>, <code>/audio</code>, agenda e comandos)</td>
+                        <td>Backend (Login Firebase Auth, vínculo por código, <code>ownerUid</code> e <code>firestore.rules</code>)</td>
+                        <td><span class="badge badge-ok">Implementado e testado com o app</span></td>
+                    </tr>
+                    <tr>
+                        <td>Backend (IA <code>/perguntar</code>, <code>/audio</code>, rega por voz, agenda e comandos)</td>
+                        <td><span class="badge badge-ok">Implementado (1.154 testes)</span></td>
+                    </tr>
+                    <tr>
+                        <td>Backend (OTA: registro, <code>/atualizar</code>, <code>/reverter</code> e OTA automático)</td>
                         <td><span class="badge badge-ok">Implementado</span></td>
                     </tr>
                     <tr>
-                        <td>Backend (OTA: registro, atualizar, reverter e OTA auto)</td>
-                        <td><span class="badge badge-ok">Implementado</span></td>
+                        <td>Firmware WROOM (v2.2.0 — DHT22, YL-69, bomba, MQTT/TLS, BLE, OTA)</td>
+                        <td><span class="badge badge-ok">Implementado e testado (pH simulado)</span></td>
                     </tr>
                     <tr>
-                        <td>Firmware WROOM (DHT22, YL-69, bomba, MQTT/TLS, BLE, OTA)</td>
-                        <td><span class="badge badge-ok">Implementado e testado em bancada (v2.1.0)</span></td>
+                        <td>Firmware S3 (v0.3.0-ble — voz, "Hi, ESP", display OLED, BLE próprio)</td>
+                        <td><span class="badge badge-ok">Implementado e testado</span></td>
                     </tr>
                     <tr>
-                        <td>App Mobile (Tempo real, histórico, BLE)</td>
-                        <td><span class="badge badge-ok">Implementado (BLE em teste no Android)</span></td>
+                        <td>App Mobile (login, meus vasos, tempo real, histórico, avisos de BLE)</td>
+                        <td><span class="badge badge-ok">Implementado e testado no Android (149 testes)</span></td>
                     </tr>
                     <tr>
-                        <td>Firmware S3 (Voz, display, "Hi ESP")</td>
-                        <td><span class="badge badge-dev">Em desenvolvimento (testes por módulo)</span></td>
+                        <td>Teste de ponta a ponta com o vaso completo</td>
+                        <td><span class="badge badge-ok">Concluído</span></td>
                     </tr>
                     <tr>
-                        <td>Teste ponta a ponta com vaso completo</td>
-                        <td><span class="badge badge-dev">Em andamento</span></td>
+                        <td>OTA do ESP32-S3 e ponte UART entre os ESPs</td>
+                        <td><span class="badge badge-dev">Atualização futura</span></td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <section>
+            <h2>Estrutura do Repositório</h2>
+            <table class="tabela-tech">
+                <thead>
+                    <tr>
+                        <th>Pasta</th>
+                        <th>Conteúdo</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><code>firmware/</code></td>
+                        <td>Código do ESP32-WROOM (<code>Wroom/</code>) e do Seeed XIAO ESP32-S3 (<code>S3/</code>) em PlatformIO.</td>
+                    </tr>
+                    <tr>
+                        <td><code>backend/</code></td>
+                        <td>API FastAPI, assinante MQTT, Firestore, Redis, módulo de IA (Gemini), autenticação, vínculo, OTA e <code>firestore.rules</code>.</td>
+                    </tr>
+                    <tr>
+                        <td><code>app/</code></td>
+                        <td>Aplicativo mobile Flutter (login, painel em tempo real, gráficos, BLE e testes).</td>
+                    </tr>
+                    <tr>
+                        <td><code>documents/</code></td>
+                        <td>Documentação técnica: <code>SRS_GreenSync.md</code>, <code>ADR_GreenSync.md</code> (ADR-001 a ADR-038) e <code>SDD_GreenSync.md</code> (Arc42).</td>
                     </tr>
                 </tbody>
             </table>
