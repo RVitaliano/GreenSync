@@ -2,7 +2,7 @@
 
 Cada decisão segue o template de Michael Nygard (Title / Status / Context / Decision / Consequences).
 
-> **Atualizado em 23/11/2026** (ADR-029 a ADR-033: configuração de Wi-Fi por BLE, atualização OTA, rega somente por comando, palavra de ativação no S3 e redefinição das fases V1 e V2). Antes, **em 09/11/2026** (ADR-027 e ADR-028; antes, no mesmo dia, revisão do backend: ADR-025 e ADR-026). Antes, **em 03/11/2026** com as ADR-024 a ADR-026 (backend implementado). Atualizações anteriores: 01/10/2026 (ADR-023) e 21/09/2026 (ADR-014 a ADR-022). Decisões antigas que foram revisadas ou substituídas continuam registradas, com o status indicando qual ADR as revisou. Itens marcados **[A DEFINIR]** dependem de confirmação do grupo ou de teste prático.
+> **Atualizado em 29/11/2026** (ADR-034 a ADR-038: login com Firebase Authentication, dono do vaso e vínculo por código, regras de leitura do Firestore, S3 com BLE próprio e avisos de conexão BLE no app). Antes, **em 23/11/2026** (ADR-029 a ADR-033: configuração de Wi-Fi por BLE, atualização OTA, rega somente por comando, palavra de ativação no S3 e redefinição das fases V1 e V2). Antes, **em 09/11/2026** (ADR-027 e ADR-028; antes, no mesmo dia, revisão do backend: ADR-025 e ADR-026). Antes, **em 03/11/2026** com as ADR-024 a ADR-026 (backend implementado). Atualizações anteriores: 01/10/2026 (ADR-023) e 21/09/2026 (ADR-014 a ADR-022). Decisões antigas que foram revisadas ou substituídas continuam registradas, com o status indicando qual ADR as revisou. Itens marcados **[A DEFINIR]** dependem de confirmação do grupo ou de teste prático.
 
 ---
 
@@ -268,7 +268,7 @@ Dividir as funções em dois dispositivos do mesmo vaso lógico (`deviceId`, ex.
 No Firestore, continua havendo um único documento por vaso.
 
 ## Consequences
-Fica mais fácil separar os riscos — a irrigação não depende do áudio — e aproveitar os exemplos de código do WROOM. Fica mais difícil manter dois firmwares, dois provisionamentos de Wi-Fi (ADR-022) e uma fonte de 5V que aguente os dois ESPs mais a bomba. A dúvida sobre em qual dos dois ESPs ficaria o display foi resolvida pela ADR-023: fica no S3, junto com a voz.
+Fica mais fácil separar os riscos — a irrigação não depende do áudio — e aproveitar os exemplos de código do WROOM. Fica mais difícil manter dois firmwares, dois provisionamentos de Wi-Fi (ADR-029 e ADR-037) e uma fonte de 5V que aguente os dois ESPs mais a bomba. A dúvida sobre em qual dos dois ESPs ficaria o display foi resolvida pela ADR-023: fica no S3, junto com a voz. O mute físico previsto inicialmente não foi implementado; a privacidade vem da palavra de ativação local (ADR-032).
 
 ---
 
@@ -353,7 +353,7 @@ O SRS previa um assistente apenas consultivo e excluía o controle de atuadores 
 1. **Personalidade:** a planta fala em primeira pessoa, curta e usando apenas os números recebidos; se faltar dado, diz que não sabe. O estado da planta (ex.: com sede) é calculado pelo backend a partir de limiares configuráveis, e o Gemini apenas dá a voz. O tom é configurável. Essa mesma personalidade também aparece visualmente na carinha do display do S3 (ADR-023).
 2. **Comandos:** a rega é pedida por *function calling*; o Gemini apenas devolve o pedido, e o **backend valida** antes de agir (atraso e duração máximos, intervalo mínimo entre regas, dispositivo online). O Gemini nunca aciona a bomba.
 3. **Agenda no Firestore:** cada rega vira um documento em `devices/{deviceId}/agendamentos`, com status (`pendente`, `executando`, `concluida`, `cancelada`, `expirada`, `falhou`); o backend mantém uma tarefa `asyncio` por agendamento e, ao reiniciar, recarrega os `pendente`. Agendamentos vencidos além de uma tolerância (sugestão: 5 minutos) viram `expirada`. O backend marca `executando` **antes** de publicar o comando, para nunca duplicar a rega.
-4. **Comando ao dispositivo:** publicação em `greensync/{deviceId}/comandos` (MQTT, QoS 1) **(proposta)**; o firmware aplica um tempo máximo de bomba ligada, independente do que receber.
+4. **Comando ao dispositivo:** publicação em `greensync/{deviceId}/comandos` (MQTT, QoS 1) **(implementado)**; o firmware aplica um tempo máximo de bomba ligada, independente do que receber.
 5. **Irrigação por umidade:** inicialmente prevista no firmware, com histerese, como regra base. Foi retirada pela ADR-031: a rega passou a ser feita só por comando validado pelo backend.
 
 ## Consequences
@@ -404,7 +404,7 @@ Aceita
 A sonda de pH é o componente de maior risco do projeto: sondas baratas têm calibração inconsistente e se degradam (SRS, Seção 3.3.3; Arc42, Seção 11). O pH alimenta o estado da planta e as respostas do assistente, e o prazo não permite esperar uma sonda confiável para integrar o restante do sistema.
 
 ## Decision
-Na demonstração, o firmware publica um valor de pH **simulado**, entre 6,0 e 7,0, dentro da faixa que o backend considera adequada (5,5 a 7,5). O contrato continua o mesmo (campo `ph` obrigatório, de 0 a 14) e o backend e o assistente tratam o valor como uma leitura normal. A apresentação deve dizer claramente que o pH é simulado.
+Na demonstração, o firmware publica um valor de pH **simulado**, entre 6,0 e 7,0, dentro da faixa que o backend considera adequada (5,5 a 7,5). O contrato continua o mesmo (campo `ph` obrigatório, de 0 a 14) e o backend e o assistente tratam o valor como uma leitura normal. O pH deve ser identificado como simulado sempre que o sistema for demonstrado.
 
 ## Consequences
 Fica mais fácil integrar e demonstrar o sistema completo (app, histórico e assistente falando do pH) sem depender da sonda, e trocar o valor simulado pela sonda real mexe só no firmware, sem mudar contrato, backend nem app. Fica mais difícil porque o alerta `ph_fora_da_faixa` não dispara na demonstração (a menos que o firmware simule um valor fora da faixa de propósito), o assistente fala do pH como se tivesse sido medido, e existe o risco de ele ser apresentado como real. Marcar o dado como simulado no próprio payload (por exemplo, com um campo extra) é uma melhoria possível.
@@ -486,29 +486,28 @@ Fica mais fácil confiar na fala quando o assunto é pH, e o texto do prompt é 
 Aceita
 
 ## Context
-O grupo tem três frentes e só uma (o backend) tinha código testável sem hardware. A suíte do backend precisa rodar sem gastar cota do Gemini, sem o Firestore real e sem internet, e as travas de segurança da rega (palavra do pedido, intervalo mínimo, publicação incerta) não podem depender da sorte do modelo. O grupo adotou também um plano de testes formal.
+O grupo tem três frentes e só uma (o backend) tinha código testável sem hardware. A suíte do backend precisa rodar sem gastar cota do Gemini, sem o Firestore real e sem internet, e as travas de segurança da rega (palavra do pedido, intervalo mínimo, publicação incerta) não podem depender da sorte do modelo.
 
 ## Decision
 1. **Testes automatizados com fakes** (pytest), rodando só dentro do Docker, independentes do `.env`, para cada trava do backend.
 2. **Prova por reversão** para as travas de segurança: desfaz-se a correção, confirma-se que um teste falha e restaura-se.
-3. **Testes manuais** (roteiro interno do grupo, fora da documentação) para o que os fakes não provam: Gemini real, voz, Firestore e Redis reais, Mosquitto e, depois, o firmware.
-4. **Plano de Testes em formato IEEE 829, enxuto** (`IEEE829_GreenSync_Plano_de_Testes.md`), que referencia o SRS em vez de repeti-los.
+3. **Testes manuais** (roteiro de testes manuais) para o que os fakes não provam: Gemini real, voz, Firestore e Redis reais, Mosquitto e, depois, o firmware.
 
 ## Consequences
-Fica mais fácil mudar o backend com segurança (448 execuções em poucos segundos) e provar cada trava. Fica mais difícil porque uma suíte verde não prova a integração real: o roteiro manual e os testes em grupo com o vaso continuam obrigatórios, e o plano precisa ser mantido junto com o SRS para não ficar desatualizado.
+Fica mais fácil mudar o backend com segurança (1154 execuções no backend e 149 no app, em poucos segundos) e provar cada trava. Fica mais difícil porque uma suíte verde não prova a integração real: o roteiro manual e os testes integrados com o vaso real continuam obrigatórios.
 
 ---
 
 # ADR-029 — Configuração de Wi-Fi por Bluetooth (BLE), sem botão físico
 
 ## Status
-Aceita — substitui a ADR-022
+Aceita — substitui a ADR-022; a ponte UART foi adiada (ADR-037)
 
 ## Context
 A ADR-022 previa um portal de configuração aberto pelo próprio ESP e um botão físico para apagar a rede salva. A case do vaso não terá botão, e o aplicativo já existe como ponto de contato com o usuário. Um portal exige trocar a rede do celular e digitar a senha em uma página do navegador, o que atrapalha a experiência.
 
 ## Decision
-O ESP32-WROOM anuncia o serviço BLE **`GreenSync_BLE`** quando **não há rede salva** ou depois de **4 falhas seguidas** de conexão. O app envia `ssid,senha` em uma característica GATT e recebe notificações do andamento (`conectando`, `ok` ou `erro:senha`, `erro:rede`, `erro:timeout`). As credenciais só são gravadas na memória (NVS) **depois** de uma conexão bem-sucedida, então uma senha errada nunca apaga a rede que já funcionava. Não há botão físico: o BLE reabre sozinho quando a rede falha. O S3 receberá a rede pelo WROOM, por uma ponte UART (em desenvolvimento).
+O ESP32-WROOM anuncia o serviço BLE **`GreenSync_BLE`** quando **não há rede salva** ou depois de **4 falhas seguidas** de conexão. O app envia `ssid,senha` em uma característica GATT e recebe notificações do andamento (`conectando`, `ok` ou `erro:senha`, `erro:rede`, `erro:timeout`). As credenciais só são gravadas na memória (NVS) **depois** de uma conexão bem-sucedida, então uma senha errada nunca apaga a rede que já funcionava. Não há botão físico: o BLE reabre sozinho quando a rede falha. O S3 recebe a rede pelo próprio BLE (ADR-037); uma ponte UART entre os dois ESPs fica para uma atualização futura.
 
 ## Consequences
 Fica mais fácil trocar de rede sem regravar o firmware, sem botão e sem sair do app. Fica mais difícil porque a senha trafega **sem criptografia** pelo BLE (aceito, pelo alcance curto e pela janela curta de configuração; o pareamento com PIN é uma melhoria possível), o app precisa das permissões de Bluetooth do Android, e o BLE só abre em situação de falha: trocar de rede com a antiga ainda funcionando exige apagar a rede salva por outro meio ou esperar as falhas.
@@ -531,7 +530,7 @@ Com o vaso montado na case, gravar o firmware por USB a cada mudança é inviáv
 - O progresso volta em `greensync/{deviceId}/ota` (`baixando`, `aplicando`, `ok`, `falhou`, `revertido`). A rota `/reverter` (administração) e `/firmware/{alvo}/retirar` desfazem uma versão ruim e a bloqueiam.
 
 ## Consequences
-Fica mais fácil corrigir e evoluir o firmware sem abrir a case, com proteção contra binário corrompido (hash), origem indevida (host permitido) e atualização que não funciona (rollback). Fica mais difícil porque há um fluxo de publicação a seguir (a versão do registro precisa ser igual à `FW_VERSION` compilada no mesmo `.bin`), a tabela de partições com dois slots reduz o espaço livre, a validação do certificado do download ainda depende da CA configurada no firmware (`OTA_TLS_INSEGURO`), e o OTA do S3 fica para depois.
+Fica mais fácil corrigir e evoluir o firmware sem abrir a case, com proteção contra binário corrompido (hash), origem indevida (host permitido) e atualização que não funciona (rollback). Fica mais difícil porque há um fluxo de publicação a seguir (a versão do registro precisa ser igual à `FW_VERSION` compilada no mesmo `.bin`), a tabela de partições com dois slots reduz o espaço livre, a validação do certificado do download ainda depende da CA configurada no firmware (`OTA_TLS_INSEGURO`), e o OTA do S3 fica para uma atualização futura.
 
 ---
 
@@ -554,7 +553,7 @@ Fica mais fácil raciocinar sobre a atuação: há um único caminho até a bomb
 # ADR-032 — Palavra de ativação detectada no próprio ESP32-S3 ("Hi ESP")
 
 ## Status
-Aceita — implementação pendente (será feita depois do áudio e do display)
+Aceita — implementada e testada no S3
 
 ## Context
 A palavra de ativação no backend (`WAKE_WORD_ATIVA`, ex.: "GreenSync") exige enviar toda fala detectada ao Gemini para descobrir se havia a palavra, o que gasta cota, aumenta a latência e leva à nuvem áudios que não eram para o assistente.
@@ -563,7 +562,7 @@ A palavra de ativação no backend (`WAKE_WORD_ATIVA`, ex.: "GreenSync") exige e
 O S3 detecta a palavra de ativação **localmente**, com o ESP-SR (WakeNet), usando a frase **"Hi ESP"**. Só depois da detecção ele captura a pergunta e a envia ao backend (`POST /audio`). A opção do backend continua disponível, desligada por padrão, como camada extra.
 
 ## Consequences
-Fica mais fácil proteger a privacidade e a cota do Gemini, porque o áudio só sai do vaso depois da palavra. Fica mais difícil porque a frase é fixa e em inglês (pode haver dificuldade com sotaque), o modelo exige **PSRAM** (a placa tem 8 MB) e uma partição própria para o modelo, e a detecção compete com o áudio e o Wi-Fi pelos recursos do S3. A ativação é a última etapa do firmware do S3; enquanto isso, um botão ou o envio direto serve para os testes.
+Fica mais fácil proteger a privacidade e a cota do Gemini, porque o áudio só sai do vaso depois da palavra. Fica mais difícil porque a frase é fixa e em inglês (pode haver dificuldade com sotaque), o modelo exige **PSRAM** (a placa tem 8 MB) e uma partição própria para o modelo, e a detecção compete com o áudio e o Wi-Fi pelos recursos do S3. A palavra de ativação foi acrescentada ao firmware do S3 e testada; o botão BOOT, usado nos primeiros testes, continua disponível como alternativa.
 
 ---
 
@@ -580,3 +579,95 @@ A **V1** é o vaso do ESP32-WROOM: sensores, bomba por comando, sincronização 
 
 ## Consequences
 Fica mais fácil entregar e demonstrar a V1 sozinha, sem depender do hardware de voz, e o backend de voz já está pronto para a V2. Fica mais difícil usar o vaso onde não há Wi-Fi, o que passa a ser uma limitação conhecida (o hotspot do celular serve de alternativa).
+
+---
+
+# ADR-034 — Login de usuários com Firebase Authentication e token verificado no backend
+
+## Status
+Aceita
+
+## Context
+Até aqui o app e as rotas dependiam de uma chave de API compartilhada: quem a tivesse podia consultar e regar qualquer vaso, e o app não distinguia um usuário de outro. Com mais de um usuário e mais de um vaso, cada pessoa precisa ver e comandar só o que é seu.
+
+## Decision
+- O app autentica o usuário com **Firebase Authentication** (e-mail e senha) e envia `Authorization: Bearer <ID token>` nas chamadas ao backend. O app não leva chave de API: só a URL do backend, definida no build.
+- O backend verifica o token com o SDK Admin (`verify_id_token`, em uma thread, com prazo de 10 s). Token ausente, inválido ou expirado dá **401**; se o backend não conseguir verificar, dá **503**.
+- O `/audio` continua com `X-API-Key`, porque o S3 não faz login. As rotas de administração (`/reverter` e `/firmware/{alvo}`) continuam com `X-Admin-Key`.
+- A variável `AUTH_LEGADO_API_KEY` (padrão `false`) faz as rotas do app aceitarem também a `X-API-Key`, só durante a transição. Um token inválido nunca cai para a chave. Ela fica ligada no Render durante a transição e será desligada ao fim da transição.
+- O limite de perguntas do `/perguntar` passa a ser por usuário (uid).
+
+## Consequences
+Fica mais fácil saber quem chama cada rota e retirar a chave de dentro do app. Fica mais difícil porque o sistema passa a depender do Firebase Authentication; a revogação do token não é conferida a cada chamada (um token revogado vale até expirar); o e-mail não precisa estar verificado; e a chave do S3 continua capaz de consultar e regar qualquer vaso pelo `/audio`. A chave será trocada depois da apresentação (só o S3 a usa).
+
+---
+
+# ADR-035 — Dono do vaso e vínculo por código da etiqueta
+
+## Status
+Aceita
+
+## Context
+Saber quem é o usuário não basta: é preciso decidir de quem é cada vaso, e como uma conta passa a ser dona dele sem que qualquer pessoa consiga "pegar" um vaso alheio. Um usuário pode ter vários vasos.
+
+## Decision
+- Cada documento `devices/{id}` tem o campo `ownerUid`. As rotas de rega, atualização e pergunta exigem que o usuário seja o dono: **404** se o vaso não existe, **403** se é de outro usuário ou não tem dono, **502** se o backend não conseguir consultar o dono.
+- Cada vaso tem um **código de 8 caracteres na etiqueta** (sem `0`, `O`, `1`, `I` e `L`; aceita minúsculas, espaço e hífen na digitação). O backend guarda só o HMAC do código (com `CODIGO_PEPPER`) em `provisionamento/{deviceId}` (`codigo_hash`, `vinculado`). O código é gerado pelo administrador, dentro do Docker, com `python -m scripts.criar_provisionamento <deviceId>`, e aparece uma só vez; `--redefinir` desvincula o vaso (o histórico fica).
+- `POST /dispositivos/vincular` usa transação e comparação em tempo constante. Código errado recebe sempre a mesma resposta genérica (**404**); vaso que já é da própria conta dá **409**. As tentativas têm limite no Redis (5 por usuário e 20 por IP a cada 300 s); se o Redis estiver fora ou o pepper vazio, o vínculo é recusado (**503**). No Render, `PROXIES_CONFIAVEIS=1` faz o backend ler o IP real.
+
+## Consequences
+Fica mais fácil provar a posse (quem tem a etiqueta física vincula) e proteger os códigos (um vazamento do banco não os revela). Fica mais difícil porque perder a etiqueta exige gerar outro código com `--redefinir`, o vínculo depende do Redis e do pepper configurados, e quem vê o código da etiqueta consegue vincular o vaso.
+
+---
+
+# ADR-036 — Regras do Firestore: o app só lê o que é do usuário
+
+## Status
+Aceita
+
+## Context
+O Firestore opera em modo produção, que nega todo acesso de clientes. O app precisa ler os dados dos vasos em tempo real, mas cada usuário só pode ver os seus.
+
+## Decision
+As regras (`backend/firestore.rules`) liberam ao app apenas:
+- a leitura do documento `devices/{id}` quando `ownerUid` é o uid do usuário (a `leitura_atual` é um campo desse documento);
+- a leitura de `historico` e de `agendamentos`, pelo dono do documento pai;
+- a leitura do próprio documento em `users/{uid}`;
+- uma única escrita: o agendamento passar de `pendente` para `cancelada`, alterando só o campo `status`.
+
+`provisionamento` e `firmware` ficam fechados ao app. O backend usa o SDK Admin e ignora as regras. O app lista os vasos com `where('ownerUid', isEqualTo: uid)`.
+
+## Consequences
+Fica mais fácil garantir que um usuário não vê o vaso de outro e que ninguém lê os códigos de vínculo, mantendo a leitura em tempo real direto do Firestore. Fica mais difícil porque as regras e as consultas do app precisam andar juntas (uma consulta sem o filtro `ownerUid` é negada) e uma mudança no esquema do Firestore exige rever as regras.
+
+---
+
+# ADR-037 — ESP32-S3 com BLE próprio; sem ponte UART nesta entrega
+
+## Status
+Aceita — ajusta a ADR-029
+
+## Context
+A ADR-029 previa que o S3 receberia a rede Wi-Fi do WROOM por uma ponte UART. A ponte exigia fios entre as duas placas e código nos dois firmwares, e o S3 já podia ser montado e testado sozinho.
+
+## Decision
+Cada ESP tem o **próprio BLE**, e o app configura a rede de cada um separadamente. Não há ligação UART entre o WROOM e o S3. A ponte UART e o OTA do S3 ficam para uma **atualização futura**.
+
+## Consequences
+Fica mais fácil testar e atualizar cada firmware de forma independente, sem fios entre as placas. Fica mais difícil porque a rede precisa ser configurada uma vez em cada ESP, e o firmware do S3 continua sendo gravado por cabo USB até o OTA dele existir.
+
+---
+
+# ADR-038 — Avisos de conexão BLE no app
+
+## Status
+Aceita — complementa a ADR-029
+
+## Context
+Na configuração de Wi-Fi por BLE, o usuário não sabia se o app tinha conectado ao vaso nem o que tinha acontecido com a rede que enviou.
+
+## Decision
+O app mostra o estado da conexão BLE (procurando, conectando, conectado, erro) e traduz as notificações do vaso (`conectando`, `ok`, `erro:senha`, `erro:rede`, `erro:timeout`) em mensagens em português. A lógica fica separada do Bluetooth real (estado, transporte e controlador), o que permite testar o fluxo com fakes.
+
+## Consequences
+Fica mais fácil o usuário saber em que ponto da configuração está e corrigir a senha ou a rede. Fica mais difícil porque o app depende das permissões de Bluetooth do Android, e o Bluetooth real só se testa em aparelho.

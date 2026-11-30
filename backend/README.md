@@ -146,7 +146,7 @@ Cabeçalhos `X-API-Key`, `X-Device-Id` e `Content-Type: audio/wav`. Corpo: WAV 1
 | 429 | limite de perguntas atingido (traz `Retry-After`) |
 | 502 | Gemini ou voz indisponíveis |
 
-Contrato completo (e o que o firmware do S3 precisa saber, como o timeout de pelo menos 30 s): `docs/Arc42_GreenSync_SDD.md`, Seção 8.4.
+Contrato completo (e o que o firmware do S3 precisa saber, como o timeout de pelo menos 30 s): `documents/SDD_GreenSync.md`, Seção 8.4.
 
 **Palavra de ativação (opcional, `WAKE_WORD_ATIVA=true`).** O S3 manda cada fala detectada; o backend só responde se ela **começar** com "GreenSync" (aceita "ei", "oi", "ok", "e aí" antes e erros de transcrição como "green sync" ou "greensinc"; "como está o greensync" não vale). Com a palavra ligada:
 
@@ -160,7 +160,7 @@ O Gemini é chamado também para as falas ignoradas (é ele que transcreve). Des
 
 ### Rega por voz
 
-Funciona nas duas rotas: se a pessoa pedir ("regar daqui a 1 minuto", "cancela a rega"), o backend valida e a resposta falada já traz a confirmação ou a recusa. Limites padrão: atraso máximo de 24 h, duração máxima de 10 s (padrão 5 s; a demonstração usa 15 s no `.env`), 10 min entre regas, recusa com o vaso offline ou o solo acima de 80%. Na demonstração, o `.env` usa duração de 15 s e `REGA_INTERVALO_MIN_S=30`, para repetir a rega na frente do público. Ver Seção 8.5 do Arc42.
+Funciona nas duas rotas: se a pessoa pedir ("regar daqui a 1 minuto", "cancela a rega"), o backend valida e a resposta falada já traz a confirmação ou a recusa. Limites padrão: atraso máximo de 24 h, duração máxima de 10 s (padrão 5 s; a demonstração usa 15 s no `.env`), 10 min entre regas, recusa com o vaso offline ou o solo acima de 80%. A configuração usada nos testes e na demonstração define, no `.env`, duração de 15 s e `REGA_INTERVALO_MIN_S=30`, para repetir a rega em sequência. Ver Seção 8.5 de `documents/SDD_GreenSync.md`.
 
 ### `POST /dispositivos/{device_id}/regar` (botão "Regar agora" do app)
 
@@ -274,7 +274,7 @@ São até 5 tentativas por usuário a cada 5 minutos; a linha do log sai mesmo q
 
 ## Contrato MQTT
 
-Detalhes completos em `docs/Arc42_GreenSync_SDD.md`, Seção 8.1.
+Detalhes completos em `documents/SDD_GreenSync.md`, Seção 8.1.
 
 - **Leituras** — `greensync/{deviceId}/sensores`, QoS 1:
   ```json
@@ -368,9 +368,9 @@ Todas têm padrão; o `.env.example` traz as principais.
 | Contexto curto da conversa no Redis (últimas 3 trocas, 5 min) | Implementado |
 | Deploy no Render (`$PORT` dinâmico, chave do Firebase como Secret File, EMQX no lugar do Mosquitto) | Implementado (produção) |
 | OTA (registro de firmware, `/atualizar`, `/reverter`, OTA automático) | Implementado e testado com o WROOM |
-| Login (Firebase Authentication), vínculo por código, dono por vaso e `firestore.rules` | Implementado no backend (token real, regras e app com login ainda não testados) |
+| Login (Firebase Authentication), vínculo por código, dono por vaso e `firestore.rules` | Implementado e testado com o app (as regras precisam estar publicadas no console do Firebase) |
 | Teste de ponta a ponta com o WROOM e o backend | Concluído |
-| Teste de ponta a ponta com o S3 e o app | Em andamento |
+| Teste de ponta a ponta com o S3 e o app | Concluído |
 
 ## Produção (Render)
 

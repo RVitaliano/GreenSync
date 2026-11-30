@@ -95,14 +95,14 @@ Saída esperada: `GreenSync s3 v0.3.0-ble | PSRAM: ...`, `[sr] ESP-SR ativo (agu
 
 - A rede fica na NVS (namespace `rede`). Sem rede salva, o S3 espera a configuração pelo app.
 - O BLE abre quando **não há rede salva** ou depois de **4 falhas seguidas** de conexão (uma tentativa a cada 15 s), ou pela tecla `b`.
-- O nome do BLE e os UUIDs do serviço e da característica ficam no topo do `ble.cpp` (`BLE_NOME`, `BLE_SERVICO`, `BLE_CARAC`) e **vêm em branco no repositório**: preencha com os valores combinados com o app (Arc42, Seção 8.12) antes de compilar. A característica é de escrita e notificação.
+- O nome do BLE e os UUIDs do serviço e da característica ficam no topo do `ble.cpp` (`BLE_NOME`, `BLE_SERVICO`, `BLE_CARAC`) e **vêm em branco no repositório**: preencha com os valores combinados com o app (`documents/SDD_GreenSync.md`, Seção 8.12) antes de compilar. A característica é de escrita e notificação.
 - O app escreve `ssid,senha`. O S3 testa a rede por até 20 s e notifica `conectando`, `ok`, `erro:senha`, `erro:rede` ou `erro:timeout`. Só grava na NVS depois de conectar.
 - Durante a configuração, o display mostra "Configurar Wi-Fi" e "BLE: GreenSync_BLE".
 - O S3 tem o próprio BLE: **não há ponte UART** com o WROOM (ADR-037).
 
 ## Contrato com o backend
 
-Detalhes no Arc42, Seção 8.4.
+Detalhes em `documents/SDD_GreenSync.md`, Seção 8.4.
 
 | | |
 |---|---|
@@ -115,7 +115,7 @@ Detalhes no Arc42, Seção 8.4.
 ## Limitações conhecidas
 
 - **TLS sem validação** na bancada (`TLS_INSEGURO`).
-- A `API_KEY` fica dentro do firmware e permite consultar e regar qualquer vaso pelo `/audio`. Ela será trocada depois da apresentação (exige regravar o S3).
+- A `API_KEY` fica dentro do firmware e permite consultar e regar qualquer vaso pelo `/audio`. Ela deve ser trocada ao fim da transição de autenticação (exige regravar o S3).
 - A frase de ativação é fixa ("Hi, ESP") e em inglês: pode falhar com sotaque ou ruído.
 - Uma resposta tem cerca de 350 a 380 KB e cabe na PSRAM de 8 MB.
 - Uma pergunta bloqueia o aparelho até a resposta terminar, e a detecção da palavra fica pausada nesse tempo.
@@ -138,5 +138,4 @@ Detalhes no Arc42, Seção 8.4.
 ## Atualização futura
 
 - OTA do ESP32-S3 e ponte UART com o WROOM (ADR-030, ADR-037).
-- Validar o TLS com a CA do backend.
 - Botão físico de mute do microfone.

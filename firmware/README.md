@@ -23,13 +23,13 @@ App ──BLE──> cada ESP (configuração do Wi-Fi)
 - O **WROOM** só lê sensores, aciona a bomba **por comando** e fala MQTT. Não rega sozinho (ADR-031).
 - O **S3** só captura e toca áudio, mostra o display e fala HTTP. Quem decide o que responder e o que mostrar é o backend.
 - Cada ESP tem o **próprio BLE**. Não há ligação UART entre eles (ADR-037).
-- Os contratos (tópicos MQTT, JSON, HTTP de áudio) estão no Arc42, Seções 8.1 e 8.4. Qualquer mudança precisa ser combinada com o backend antes.
+- Os contratos (tópicos MQTT, JSON, HTTP de áudio) estão em `documents/SDD_GreenSync.md`, Seções 8.1 e 8.4. Qualquer mudança precisa ser combinada com o backend antes.
 
 ## Configuração (vale para os dois)
 
 1. Em cada pasta, copie `include/config.h.example` para `include/config.h` e preencha.
 2. **Nunca** commite o `config.h`: ele guarda senhas e a chave da API. Se um segredo for parar no repositório, troque-o imediatamente.
-3. O nome do BLE e os UUIDs ficam no topo de cada `ble.cpp` e **vêm em branco no repositório**: preencha com os valores combinados com o app (Arc42, Seção 8.12).
+3. O nome do BLE e os UUIDs ficam no topo de cada `ble.cpp` e **vêm em branco no repositório**: preencha com os valores combinados com o app (`documents/SDD_GreenSync.md`, Seção 8.12).
 4. A rede Wi-Fi **não** vai no `config.h`: é configurada pelo app por BLE e fica na memória do ESP.
 
 Gravação (em cada pasta):

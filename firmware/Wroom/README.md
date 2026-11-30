@@ -75,7 +75,7 @@ Wroom/
 | LED externo de Wi-Fi | 26 | Apagado sem rede, piscando ao conectar, aceso conectado |
 | LED externo de BLE | 25 | Piscando enquanto anuncia, aceso com o app conectado |
 | Display OLED (I2C) | SDA 21, SCL 22 | Opcional. `TELA_SH1106 1` se o módulo for SH1106 |
-| Botão externo de rede (opcional) | 4 | Segurar por 5 s abre o BLE, mesmo com o Wi-Fi funcionando (`INPUT_PULLUP`, ligar ao GND) |
+| Botão externo de rede | 4 | Previsto no código (`INPUT_PULLUP`, ligar ao GND; segurar por 5 s abre o BLE), mas **não existe no hardware do vaso**: o BLE abre só por falta de rede ou por falhas seguidas |
 | UART para o S3 | TX 17, RX 16 | Declarado em `pinos.h`, **não usado**: a ponte UART fica para uma atualização futura (ADR-037) |
 
 Resistores de 220 a 330 ohm nos LEDs externos. Diodo de roda-livre na bomba e fonte de 5 V com folga.
@@ -108,10 +108,10 @@ Saída esperada: `[wifi] conectado`, `[mqtt] conectando... ok` e uma linha `[mqt
 
 ## Wi-Fi e BLE
 
-- A rede fica na NVS (namespace `rede`). Sem rede salva, usa `WIFI_SSID_TESTE`, se houver. Com essa rede de teste preenchida, o BLE só abre depois das 4 falhas ou pelo botão; deixe-a vazia na versão final.
-- Reconecta a cada 15 s. O BLE abre quando **não há rede salva**, depois de **4 falhas seguidas** de conexão, ou ao **segurar o botão do GPIO 4 por 5 s**.
-- Aberto pelo botão, o BLE fecha sozinho após 3 min sem app conectado. Aberto por falta de rede, fecha quando o Wi-Fi volta.
-- O nome do BLE e os UUIDs do serviço e da característica ficam no topo do `ble.cpp` (`BLE_NOME`, `BLE_SERVICO`, `BLE_CARAC`) e **vêm em branco no repositório**: preencha com os valores combinados com o app (Arc42, Seção 8.12) antes de compilar. A característica é de escrita e notificação.
+- A rede fica na NVS (namespace `rede`). Sem rede salva, usa `WIFI_SSID_TESTE`, se houver. Com essa rede de teste preenchida, o BLE só abre depois das 4 falhas; deixe-a vazia na versão final.
+- Reconecta a cada 15 s. O BLE abre quando **não há rede salva**, depois de **4 falhas seguidas** de conexão, ou, se houver um botão ligado ao GPIO 4, ao segurá-lo por 5 s (o vaso atual não tem esse botão).
+- Aberto pelo botão (se existir), o BLE fecha sozinho após 3 min sem app conectado. Aberto por falta de rede, fecha quando o Wi-Fi volta.
+- O nome do BLE e os UUIDs do serviço e da característica ficam no topo do `ble.cpp` (`BLE_NOME`, `BLE_SERVICO`, `BLE_CARAC`) e **vêm em branco no repositório**: preencha com os valores combinados com o app (`documents/SDD_GreenSync.md`, Seção 8.12) antes de compilar. A característica é de escrita e notificação.
 - O app escreve `ssid,senha`. O vaso notifica `conectando`, `ok`, `erro:senha`, `erro:rede` ou `erro:timeout`.
 - As credenciais só vão para a NVS depois de uma conexão bem-sucedida, então uma senha errada não apaga a rede anterior.
 
@@ -135,7 +135,7 @@ Saída esperada: `[wifi] conectado`, `[mqtt] conectando... ok` e uma linha `[mqt
 | `greensync/{ID_VASO}/comandos` | backend → ESP (QoS 1, sem retain) | `regar`, `atualizar`, `reverter` |
 | `greensync/{ID_VASO}/ota` | ESP → backend | Progresso do OTA |
 
-Detalhes no Arc42, Seção 8.1. Qualquer mudança de contrato precisa ser combinada com o backend antes.
+Detalhes em `documents/SDD_GreenSync.md`, Seção 8.1. Qualquer mudança de contrato precisa ser combinada com o backend antes.
 
 ## Limitações conhecidas
 
@@ -165,5 +165,4 @@ Detalhes no Arc42, Seção 8.1. Qualquer mudança de contrato precisa ser combin
 ## Atualização futura
 
 - OTA do ESP32-S3 e ponte UART entre os dois ESPs (cada ESP tem hoje o próprio BLE).
-- Validar o TLS com a CA do broker.
 - Sonda de pH real.
