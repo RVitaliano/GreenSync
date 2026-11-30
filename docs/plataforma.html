@@ -12,7 +12,7 @@
             <div class="titulo-branco">PROJETO GREENSYNC</div>
         </div>
         <nav class="menu-branco">
-            <a href="index.html">Home</a>
+            <a href="./">Home</a>
             <a href="plataforma.html" class="ativo">Plataforma</a>
             <a href="dispositivo.html">Dispositivo</a>
             <a href="aplicativo.html">Aplicativo</a>
@@ -23,20 +23,20 @@
     <main class="conteudo">
         <section>
             <h2>Arquitetura do Sistema</h2>
-            <p>O backend atua como a ponte central entre o vaso inteligente, os serviços de IA e o aplicativo móvel. Toda a lógica de validação, persistência, orquestração de voz, agendamento de regas e gestão de OTA fica concentrada nesta camada. O Gemini nunca aciona a bomba diretamente: ele apenas interpreta o pedido e o backend aplica todas as regras de segurança.</p>
+            <p>O backend atua como a ponte central entre o vaso inteligente, os serviços de IA e o aplicativo móvel. Toda a lógica de validação, persistência, autenticação de usuários, orquestração de voz, agendamento de regas e gestão de OTA fica concentrada nesta camada. O Gemini nunca aciona a bomba diretamente: ele apenas devolve uma saída estruturada com o pedido, e o backend aplica todas as regras de segurança.</p>
             <img src="diagrama arquitetura do projeto.jpeg" alt="Diagrama de Arquitetura do GreenSync" style="width: 100%; border-radius: 8px; margin-top: 15px; border: 1px solid #ddd;">
         </section>
 
         <section>
             <h2>Stack Tecnológico (Backend)</h2>
             <ul>
-                <li><strong>FastAPI + uvicorn:</strong> Processo único assíncrono (<code>async</code>/<code>await</code>) rodando em Python 3.12 no <strong>Render</strong>.</li>
-                <li><strong>aiomqtt:</strong> Cliente MQTT assíncrono com reconexão automática e TLS conectado ao <strong>EMQX Serverless</strong>.</li>
-                <li><strong>Pydantic:</strong> Validação estrita dos payloads MQTT (<code>SensorReading</code> e <code>DeviceStatus</code>) e configurações.</li>
-                <li><strong>Firebase Admin SDK:</strong> Gravação em lote (<code>leitura_atual</code> + <code>historico</code>), agendamentos e registro de firmwares OTA no Firestore.</li>
-                <li><strong>google-genai (Google Gemini):</strong> Entendimento de texto/áudio com personalidade da planta e geração de resposta falada (TTS).</li>
-                <li><strong>Redis:</strong> Controle de limite de perguntas (10 por 60 s por chave) e contexto curto das últimas 3 trocas de conversa.</li>
-                <li><strong>Testes Automatizados:</strong> Suíte com <strong>973 testes</strong> em <code>pytest</code> cobrindo MQTT, validações, regras de rega, agendador, IA e OTA sem depender de serviços externos.</li>
+                <li><strong>FastAPI + uvicorn:</strong> Processo único assíncrono (<code>async</code>/<code>await</code>) rodando em Python 3.12 no <strong>Render</strong> (instância única, sempre ativo).</li>
+                <li><strong>aiomqtt:</strong> Cliente MQTT assíncrono com reconexão automática e TLS conectado ao <strong>EMQX Cloud (Serverless)</strong>.</li>
+                <li><strong>Pydantic:</strong> Validação estrita dos payloads MQTT (<code>SensorReading</code> e <code>DeviceStatus</code>) e variáveis de ambiente.</li>
+                <li><strong>Firebase Admin SDK:</strong> Gravação em lote no Firestore (<code>leitura_atual</code> + <code>historico</code>), agendamentos, registro OTA e verificação de ID tokens do <strong>Firebase Authentication</strong>.</li>
+                <li><strong>google-genai (Google Gemini):</strong> Entendimento direto de texto/áudio com personalidade da planta, saída estruturada de rega e geração de voz (TTS do próprio Gemini) com modelo principal e reserva.</li>
+                <li><strong>Redis:</strong> Limite de perguntas (10 por 60 s por chave/usuário), contexto curto da conversa (últimas 3 trocas, validade de 5 min) e limite de tentativas de vínculo de vaso (5 por usuário e 20 por IP a cada 300 s).</li>
+                <li><strong>Testes Automatizados:</strong> Suíte com <strong>1.154 testes</strong> em <code>pytest</code> (com fakes, sem depender de Gemini, Firestore, Redis ou MQTT reais).</li>
             </ul>
         </section>
 
@@ -51,27 +51,40 @@
                 </thead>
                 <tbody>
                     <tr>
+                        <td><code>POST /dispositivos/vincular</code></td>
+                        <td><code>Authorization: Bearer &lt;idToken&gt;</code> — Vincula um vaso à conta do usuário usando o código de 8 caracteres da etiqueta (comparado por HMAC em transação).</td>
+                    </tr>
+                    <tr>
                         <td><code>POST /perguntar</code></td>
-                        <td><code>X-API-Key</code> — Perguntas em texto sobre a planta; retorna texto, estado, tela e eventual agendamento de rega.</td>
+                        <td><code>Authorization: Bearer &lt;idToken&gt;</code> (dono do vaso) — Perguntas em texto sobre a planta; retorna texto, estado, tela, modelo e eventual agendamento de rega.</td>
                     </tr>
                     <tr>
                         <td><code>POST /audio</code></td>
-                        <td><code>X-API-Key</code> + <code>X-Device-Id</code> — Recebe WAV (16 kHz, 16 bits, mono, até 15 s) e devolve áudio WAV (24 kHz) com cabeçalhos <code>X-Tela</code> e <code>X-Dados</code>.</td>
+                        <td><code>X-API-Key</code> + <code>X-Device-Id</code> (uso do ESP32-S3) — Recebe WAV (16 kHz, 16 bits, mono, até 15 s e 1 MB) e devolve WAV (24 kHz) com cabeçalhos <code>X-Tela</code> e <code>X-Dados</code>.</td>
                     </tr>
                     <tr>
                         <td><code>POST /dispositivos/{id}/regar</code></td>
-                        <td><code>X-API-Key</code> — Aciona rega manual pelo app validando solo, status online, bomba e intervalo mínimo.</td>
+                        <td><code>Authorization: Bearer &lt;idToken&gt;</code> (dono do vaso) — Aciona rega manual pelo app validando solo, status online, bomba ligada e intervalo mínimo.</td>
                     </tr>
                     <tr>
                         <td><code>POST /dispositivos/{id}/atualizar</code></td>
-                        <td><code>X-API-Key</code> — Solicita atualização OTA (<code>wroom</code> ou <code>s3</code>) a partir do registro <code>firmware/{alvo}</code>.</td>
+                        <td><code>Authorization: Bearer &lt;idToken&gt;</code> (dono do vaso) — Solicita atualização OTA a partir do registro <code>firmware/{alvo}</code>.</td>
                     </tr>
                     <tr>
-                        <td><code>PUT /firmware/{alvo}</code><br><code>POST /dispositivos/{id}/reverter</code></td>
-                        <td><code>X-Admin-Key</code> — Administração de releases OTA, rollback remoto e bloqueio de versões com falha.</td>
+                        <td><code>PUT /firmware/{alvo}</code><br><code>POST /firmware/{alvo}/retirar</code><br><code>POST /dispositivos/{id}/reverter</code></td>
+                        <td><code>X-Admin-Key</code> — Administração de releases OTA, bloqueio de versões com falha e rollback remoto.</td>
                     </tr>
                 </tbody>
             </table>
+        </section>
+
+        <section>
+            <h2>Autenticação, Vínculo e Regras do Firestore</h2>
+            <ul>
+                <li><strong>Login e posse do vaso:</strong> Cada documento <code>devices/{id}</code> guarda o <code>ownerUid</code> do dono. Rotas de rega, atualização e pergunta verificam o ID token do Firebase Authentication e confirmam a posse do vaso.</li>
+                <li><strong>Vínculo por código (HMAC):</strong> Cada vaso recebe um código de 8 caracteres (sem <code>0 O 1 I L</code>), armazenado apenas como HMAC em <code>provisionamento/{deviceId}</code> usando <code>CODIGO_PEPPER</code>. Se o Redis estiver fora, o vínculo é recusado (503).</li>
+                <li><strong>Regras de acesso (<code>firestore.rules</code>):</strong> O aplicativo lê apenas os documentos em que <code>ownerUid</code> corresponde ao usuário logado (e suas subcoleções <code>historico</code> e <code>agendamentos</code>). As coleções <code>provisionamento</code> e <code>firmware</code> ficam fechadas ao app.</li>
+            </ul>
         </section>
 
         <section>
@@ -83,10 +96,13 @@ cp .env.example .env
 # Salve a chave do Firebase em backend/serviceAccountKey.json (nunca commitar)
 docker compose up
 
-# Rodar a suíte de 973 testes automatizados
-docker compose run --rm backend python -m pytest tests/ -v</code></pre>
+# Rodar a suíte de 1.154 testes automatizados
+docker compose run --rm --no-deps backend python -m pytest tests/ -q
+
+# Cadastrar o código de vínculo de um vaso
+docker compose run --rm --no-deps backend python -m scripts.criar_provisionamento vaso-01</code></pre>
             </div>
-            <p><strong>Produção (Render):</strong> Deploy automático a partir da branch <code>main</code> com instância única, health check em <code>/health</code>, <code>serviceAccountKey.json</code> montada via <em>Secret File</em> (<code>/etc/secrets/</code>), Redis via Render Key Value e broker EMQX Serverless com TLS.</p>
+            <p><strong>Produção (Render):</strong> Deploy automático a partir da branch <code>main</code> com instância única, health check em <code>/health</code>, <code>serviceAccountKey.json</code> montada via <em>Secret File</em> (<code>/etc/secrets/</code>), <code>PROXIES_CONFIAVEIS=1</code>, Redis via Render Key Value e broker EMQX Cloud com TLS.</p>
         </section>
     </main>
 </body>
