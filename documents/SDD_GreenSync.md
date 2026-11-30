@@ -1,6 +1,6 @@
 # Arc42 — Documento de Arquitetura de Software (SDD) — GreenSync
 
-> **Versão 0.8 — 23/11/2026.** Atualizado com o firmware do WROOM funcionando (sensores reais, bomba, BLE e OTA), a rega somente por comando (ADR-031), a configuração de Wi-Fi por BLE (ADR-029), a atualização OTA (ADR-030, Seção 8.11) e a palavra de ativação no S3 (ADR-032). Versão anterior: **0.7 — 09/11/2026.** O pH passa a ser falado sempre com o valor exato (Seção 8.6, ADR-027), as rotas ganham testes contra falha real do Firestore (Seção 8.8) e entra a estratégia de testes (Seção 8.10, ADR-028, com o Plano de Testes em formato IEEE 829). Versão anterior: **0.6 — 09/11/2026.** Revisão do backend: trava de palavra também no cancelamento, publicação incerta de comando, Firestore lento tratado como "sem dados", padrões do Gemini e novas limitações conhecidas (Seções 8.5, 8.8 e 11). Versão anterior: **0.5 — 03/11/2026.** Atualizado com o backend implementado (inclui o contexto curto da conversa no Redis): contrato HTTP de áudio (Seção 8.4), contrato do tópico de comandos (8.1), esquema dos agendamentos (8.2), limites da rega (8.5), frescor dos dados, resiliência e limite de perguntas (8.7 a 8.9) e as ADR-024 a ADR-026. Atualizações anteriores: 01/10/2026 (ADR-023, display no ESP32-S3) e 21/09/2026 (ADR-014 a ADR-022). 
+> **Versão 0.9 — 29/11/2026.** Atualizado com o login de usuários (Firebase Authentication, ADR-034), o dono do vaso e o vínculo por código (ADR-035, Seção 8.13), as regras de leitura do Firestore (ADR-036, Seção 8.14), o S3 com BLE próprio e sem ponte UART (ADR-037), os avisos de conexão BLE no app (ADR-038) e o teste de ponta a ponta do vaso completo. Versão anterior: **0.8 — 23/11/2026.** Atualizado com o firmware do WROOM funcionando (sensores reais, bomba, BLE e OTA), a rega somente por comando (ADR-031), a configuração de Wi-Fi por BLE (ADR-029), a atualização OTA (ADR-030, Seção 8.11) e a palavra de ativação no S3 (ADR-032). Versão anterior: **0.7 — 09/11/2026.** O pH passa a ser falado sempre com o valor exato (Seção 8.6, ADR-027), as rotas ganham testes contra falha real do Firestore (Seção 8.8) e entra a estratégia de testes (Seção 8.10, ADR-028). Versão anterior: **0.6 — 09/11/2026.** Revisão do backend: trava de palavra também no cancelamento, publicação incerta de comando, Firestore lento tratado como "sem dados", padrões do Gemini e novas limitações conhecidas (Seções 8.5, 8.8 e 11). Versão anterior: **0.5 — 03/11/2026.** Atualizado com o backend implementado (inclui o contexto curto da conversa no Redis): contrato HTTP de áudio (Seção 8.4), contrato do tópico de comandos (8.1), esquema dos agendamentos (8.2), limites da rega (8.5), frescor dos dados, resiliência e limite de perguntas (8.7 a 8.9) e as ADR-024 a ADR-026. Atualizações anteriores: 01/10/2026 (ADR-023, display no ESP32-S3) e 21/09/2026 (ADR-014 a ADR-022). 
 
 ---
 
@@ -10,13 +10,13 @@
 
 O GreenSync é um vaso inteligente que monitora pH do solo, umidade do solo, temperatura e umidade do ar, controla a irrigação por comandos validados, sincroniza dados em tempo real com um aplicativo mobile e responde perguntas faladas sobre a planta. O assistente "fala como a planta" (primeira pessoa, com base nos dados reais dos sensores) e também pode agendar regas por comando de voz, sempre com validação no backend e limites no firmware.
 
-O sistema usa **dois microcontroladores**: um ESP32-WROOM (sensores e bomba, comunicação via MQTT) e um ESP32-S3 (voz e display, comunicação via HTTP com o backend). Ver o documento SRS — Requisitos para a especificação completa e verificável.
+O sistema usa **dois microcontroladores**: um ESP32-WROOM (sensores e bomba, comunicação via MQTT) e um ESP32-S3 (voz e display, comunicação via HTTP com o backend). Cada vaso pertence a um usuário, que entra no app com e-mail e senha e vincula o vaso pelo código da etiqueta (ADR-034, ADR-035). Ver o documento SRS — Requisitos para a especificação completa e verificável.
 
 ## 1.2 Quality Goals
 
 | Prioridade | Meta de qualidade | Motivação |
 |---|---|---|
-| 1 | Confiabilidade dos dados de sensor | pH e umidade alimentam a irrigação automática — dado ruim gera decisão errada (rega demais/de menos) |
+| 1 | Confiabilidade dos dados de sensor | pH e umidade alimentam a validação da rega e as respostas do assistente — dado ruim gera decisão errada (rega demais/de menos) |
 | 2 | Segurança da atuação | Rega por voz ou agenda não pode alagar o vaso nem queimar a bomba: limites no backend **e** no firmware |
 | 3 | Simplicidade de integração entre as três frentes | Grupo pequeno (3 pessoas), trabalho paralelo depende de contratos de interface bem definidos (MQTT/JSON, Firestore, HTTP de áudio) |
 | 4 | Baixo custo operacional | Projeto acadêmico — camadas gratuitas onde possível; o único custo recorrente previsto é o serviço pago do Render (valor a confirmar, ver ADR-019) |
@@ -28,7 +28,6 @@ O sistema usa **dois microcontroladores**: um ESP32-WROOM (sensores e bomba, com
 | Frente — Hardware/Firmware | Equipe GreenSync | Contratos MQTT (WROOM) e HTTP de áudio (S3) estáveis e definidos cedo, para trabalhar em paralelo |
 | Frente — App/Design | Equipe GreenSync | Esquema do Firestore estável, para consumir dados corretamente no app |
 | Frente — Backend | Equipe GreenSync | Visão completa da integração entre hardware, nuvem, IA e app |
-| Avaliadores da demonstração | — | Ver o projeto funcionando de ponta a ponta e entender as decisões técnicas (MQTT, Redis, IA) |
 
 ---
 
@@ -38,7 +37,7 @@ O sistema usa **dois microcontroladores**: um ESP32-WROOM (sensores e bomba, com
 - Dois microcontroladores: **ESP32-WROOM** (sensores, bomba) e **ESP32-S3** (voz e display) (ADR-016, ADR-023).
 - Backend em Python + FastAPI, em **processo único** com `async`/`await`, **sem Celery** (ADR-013, ADR-015).
 - **Redis** presente na arquitetura; usos definidos na ADR-015.
-- Aplicativo em Flutter.
+- Aplicativo em Flutter, com login por Firebase Authentication (ADR-034).
 - Banco de dados em nuvem: Firebase (Firestore).
 - LLM: Google Gemini (ADR-004, ADR-018).
 - Sem armazenamento local/offline (ver ADR-010).
@@ -70,7 +69,7 @@ ESP32-S3 ──HTTPS + X-API-Key──> Backend ──────────�
  (voz, display)   <─── áudio da resposta + estado da tela ───┘   Gemini TTS (voz)
 ```
 
-Os dois ESPs pertencem ao mesmo vaso lógico (`deviceId`, ex.: `vaso-01`), e o backend é o único ponto que os conecta. O app configura o Wi-Fi do WROOM por BLE (ADR-029), e o WROOM baixa as atualizações de firmware do GitHub (ADR-030).
+Os dois ESPs pertencem ao mesmo vaso lógico (`deviceId`, ex.: `vaso-01`), e o backend é o único ponto que os conecta. O app entra com Firebase Authentication e chama o backend com o token do usuário (ADR-034). Cada ESP tem o próprio BLE para receber a rede Wi-Fi (ADR-029, ADR-037), e o WROOM baixa as atualizações de firmware do GitHub (ADR-030).
 
 ---
 
@@ -108,10 +107,10 @@ O sistema é dividido em blocos alinhados às responsabilidades das três frente
 
 ### Firmware S3 (ESP32-S3)
 
-- Purpose/Responsibility: capturar o áudio da pergunta (microfone INMP441), enviá-lo ao backend por HTTP, reproduzir o áudio da resposta no alto-falante, oferecer mute físico do microfone, e controlar o display OLED (SSD1306) — por padrão mostrando uma carinha que representa a personalidade da planta (ADR-021) e trocando temporariamente para os dados dos sensores quando o backend indica, ao final de uma pergunta por voz (ADR-023, REQ-FUNC-016). O firmware do S3 só executa a troca de tela; não decide sozinho quando trocar. A palavra de ativação ("Hi ESP", ADR-032) é detectada no próprio S3, e a rede Wi-Fi chega pela ponte UART com o WROOM (ADR-029).
-- Interface(s): HTTPS para o backend, com `X-API-Key` (Seção 8.4).
-- Fulfilled Requirements: REQ-FUNC-008, REQ-FUNC-009, REQ-FUNC-013, REQ-FUNC-014 (lado do cliente), REQ-FUNC-016, REQ-FUNC-018.
-- Open Issues/Problems/Risks: qualidade do áudio (I2S) e estabilidade da fiação do protótipo; o formato do áudio enviado e o estado da tela já estão definidos no backend (Seção 8.4), e o cliente do S3 está em desenvolvimento; o áudio de resposta tem cerca de 350 a 380 KB (24 kHz), o que cabe nos 8 MB de PSRAM do S3 (Seção 11).
+- Purpose/Responsibility: capturar o áudio da pergunta (microfone INMP441), enviá-lo ao backend por HTTP, reproduzir o áudio da resposta no alto-falante e controlar o display OLED (SSD1306) — por padrão mostrando uma carinha que representa a personalidade da planta (ADR-021) e trocando temporariamente para os dados dos sensores quando o backend indica, ao final de uma pergunta por voz (ADR-023, REQ-FUNC-016). O firmware do S3 só executa a troca de tela; não decide sozinho quando trocar. A palavra de ativação ("Hi ESP", ADR-032) é detectada no próprio S3, e a rede Wi-Fi é configurada pelo BLE próprio do S3 (ADR-037), sem ponte UART com o WROOM.
+- Interface(s): HTTPS para o backend, com `X-API-Key` (Seção 8.4), e BLE (configuração de Wi-Fi).
+- Fulfilled Requirements: REQ-FUNC-008, REQ-FUNC-013, REQ-FUNC-014 (lado do cliente), REQ-FUNC-016, REQ-FUNC-018.
+- Open Issues/Problems/Risks: qualidade do áudio (I2S) e estabilidade da fiação do protótipo; o formato do áudio enviado e o estado da tela estão definidos no backend (Seção 8.4), e o cliente do S3 foi testado de ponta a ponta com ele; o áudio de resposta tem cerca de 350 a 380 KB (24 kHz), o que cabe nos 8 MB de PSRAM do S3 (Seção 11).
 
 ### Broker MQTT (EMQX Cloud)
 
@@ -122,29 +121,29 @@ O sistema é dividido em blocos alinhados às responsabilidades das três frente
 
 ### Backend (Python + FastAPI, Render)
 
-- Purpose/Responsibility: assinar os tópicos MQTT, validar e gravar dados no Firestore; expor os endpoints de IA (`/perguntar` em texto, `/audio`); orquestrar Gemini e TTS; validar e agendar regas; publicar comandos MQTT; decidir o que o display do S3 deve mostrar (carinha ou dados dos sensores) a cada resposta de voz (ADR-023).
-- Interface(s): cliente MQTT (assinante e publisher); SDK Admin do Firebase; API do Google Gemini (entendimento do áudio e TTS); Redis; HTTP (FastAPI) para o S3 e, se necessário, para o app.
-- Fulfilled Requirements: REQ-FUNC-004, REQ-FUNC-007, REQ-FUNC-008, REQ-FUNC-011, REQ-FUNC-012, REQ-FUNC-014, REQ-FUNC-015, REQ-FUNC-016.
+- Purpose/Responsibility: assinar os tópicos MQTT, validar e gravar dados no Firestore; expor os endpoints de IA (`/perguntar` em texto, `/audio`); orquestrar Gemini e TTS; validar e agendar regas; publicar comandos MQTT; decidir o que o display do S3 deve mostrar (carinha ou dados dos sensores) a cada resposta de voz (ADR-023); verificar o token do usuário, conferir o dono do vaso e vincular vasos por código (ADR-034, ADR-035).
+- Interface(s): cliente MQTT (assinante e publisher); SDK Admin do Firebase (Firestore e verificação do token); API do Google Gemini (entendimento do áudio e TTS); Redis; HTTP (FastAPI) para o S3 (com `X-API-Key`) e para o app (com o token do usuário).
+- Fulfilled Requirements: REQ-FUNC-004, REQ-FUNC-007, REQ-FUNC-008, REQ-FUNC-011, REQ-FUNC-012, REQ-FUNC-014, REQ-FUNC-015, REQ-FUNC-016, REQ-FUNC-020, REQ-FUNC-021.
 - Open Issues/Problems/Risks: memória do plano Starter (512 MB) com API, assinante MQTT e IA no mesmo processo; instância única obrigatória (Seção 7).
 
 ### Redis
 
-- Purpose/Responsibility: contexto curto da conversa por dispositivo (com expiração) e limite de perguntas por chave de API. Uso como cache da última leitura é opcional.
+- Purpose/Responsibility: contexto curto da conversa por dispositivo (com expiração), limite de perguntas (por chave de API no `/audio` e por usuário no `/perguntar`) e limite de tentativas de vínculo. Uso como cache da última leitura é opcional.
 - Interface(s): protocolo Redis, acessado só pelo backend, via `REDIS_URL`.
 - Fulfilled Requirements: REQ-FUNC-015 (e apoio ao REQ-FUNC-008).
-- Open Issues/Problems/Risks: o Redis guarda só dados descartáveis (contador do limite e as últimas trocas da conversa); se faltar ou cair, o assistente segue sem limite e sem contexto; no plano gratuito do Render, o Key Value (se disponível) é só em memória e perde dados ao reiniciar — aceito, pois o conteúdo é descartável.
+- Open Issues/Problems/Risks: o Redis guarda só dados descartáveis (contador do limite e as últimas trocas da conversa); se faltar ou cair, o assistente segue sem limite e sem contexto (já o vínculo de vasos é recusado, para não ficar sem freio contra tentativas); no plano gratuito do Render, o Key Value (se disponível) é só em memória e perde dados ao reiniciar — aceito, pois o conteúdo é descartável.
 
 ### Firebase (Firestore)
 
-- Purpose/Responsibility: armazenar a leitura atual, o histórico e os agendamentos de cada dispositivo; sincronizar em tempo real com o app.
-- Interface(s): SDK Admin (backend, escrita); FlutterFire (app, leitura em tempo real).
-- Fulfilled Requirements: REQ-FUNC-004, REQ-FUNC-005, REQ-FUNC-006, REQ-FUNC-012.
+- Purpose/Responsibility: armazenar a leitura atual, o histórico e os agendamentos de cada dispositivo; guardar o dono de cada vaso e os códigos de vínculo; sincronizar em tempo real com o app, aplicando as regras de leitura da Seção 8.14. O Firebase Authentication, do mesmo projeto, autentica os usuários.
+- Interface(s): SDK Admin (backend, escrita); FlutterFire (app, leitura em tempo real); Firebase Authentication (login).
+- Fulfilled Requirements: REQ-FUNC-004, REQ-FUNC-005, REQ-FUNC-006, REQ-FUNC-012, REQ-FUNC-019, REQ-FUNC-022.
 
 ### App (Flutter)
 
-- Purpose/Responsibility: exibir dados em tempo real, histórico, estado da planta e status online/offline; único meio de acompanhamento visual do usuário (sem dashboard web).
-- Interface(s): FlutterFire (Firestore), HTTP (pedido de rega) e BLE (configuração de Wi-Fi do vaso).
-- Fulfilled Requirements: REQ-FUNC-005, REQ-FUNC-006, REQ-FUNC-007 (exibição), REQ-FUNC-013 (envio da rede).
+- Purpose/Responsibility: login, lista dos vasos do usuário, vínculo de um vaso pelo código da etiqueta, dados em tempo real, histórico, estado da planta e status online/offline; único meio de acompanhamento visual do usuário (sem dashboard web).
+- Interface(s): Firebase Authentication, FlutterFire (Firestore), HTTP com o token do usuário (rega, atualização, pergunta e vínculo) e BLE (configuração de Wi-Fi dos ESPs, com aviso do andamento).
+- Fulfilled Requirements: REQ-FUNC-005, REQ-FUNC-006, REQ-FUNC-007 (exibição), REQ-FUNC-013 (envio da rede), REQ-FUNC-019, REQ-FUNC-021 (lado do app), REQ-FUNC-022, REQ-FUNC-023.
 
 ### Name interface 1 — Tópicos MQTT (WROOM ↔ Broker ↔ Backend)
 
@@ -158,6 +157,10 @@ Estrutura de coleções e documentos que o backend escreve e o app lê. Ver Seç
 
 Contrato de endpoint, cabeçalhos e formato de áudio entre o S3 e o backend, incluindo o campo de estado da tela. Ver Seção 8.4.
 
+### Name interface 4 — API HTTP do app (App ↔ Backend)
+
+Rotas protegidas pelo token do usuário e pela conferência do dono do vaso: rega, atualização, pergunta em texto e vínculo. Ver Seção 8.13.
+
 ## 5.2 Level 2
 
 ### White Box: Firmware WROOM
@@ -166,7 +169,11 @@ Módulos internos: leitura de sensores (com calibração do sensor de solo e des
 
 ### White Box: Firmware S3
 
-Módulos internos: captura de áudio (I2S), botão de falar e mute, cliente HTTP, reprodução de áudio (I2S), detecção da palavra de ativação, controle do display OLED (carinha/dados, ADR-023) e ponte UART com o WROOM para a rede.
+Módulos internos: captura de áudio (I2S), botão de falar (BOOT), cliente HTTP, reprodução de áudio (I2S), detecção da palavra de ativação, controle do display OLED (carinha/dados, ADR-023) e BLE próprio para configurar a rede (ADR-037).
+
+### White Box: App
+
+Telas: entrada (login), lista de vasos, adicionar vaso (código da etiqueta), painel do vaso (dados em tempo real e rega), histórico (gráfico) e atualização de firmware (OTA). A configuração de Wi-Fi por BLE tem camadas separadas (estado, transporte e controlador), o que permite testar o fluxo sem Bluetooth real (ADR-038). O app não leva chave de API: só a URL do backend, definida no build.
 
 ### White Box: Backend
 
@@ -184,8 +191,11 @@ Módulos internos: captura de áudio (I2S), botão de falar e mute, cliente HTTP
 | `ai/responder.py`, `ai/resiliencia.py` | Única porta para o Gemini (`responder`, `responder_audio`), saída JSON com resposta e pedido de rega, retry e modelo reserva | Implementado |
 | `ai/audio.py`, `ai/voz.py` | Validação e medição do áudio recebido; TTS do Gemini (WAV) | Implementado |
 | `ai/tela.py` | Decisão do estado da tela (`rosto` ou `dados`, ADR-023) | Implementado |
-| `routes/ia.py`, `routes/audio.py` | `POST /perguntar` (texto) e `POST /audio`, com `X-API-Key` | Implementado |
-| `routes/dispositivos.py` | `POST /dispositivos/{id}/regar` (rega manual do app), `/atualizar` e `/reverter` | Implementado |
+| `routes/ia.py`, `routes/audio.py` | `POST /perguntar` (texto, com o token do dono do vaso) e `POST /audio` (com `X-API-Key`) | Implementado |
+| `routes/dispositivos.py` | `POST /dispositivos/{id}/regar` (rega manual do app, só o dono), `/atualizar` (só o dono) e `/reverter` (administração, `X-Admin-Key`) | Implementado |
+| `auth.py` | Verificação do token do Firebase (`verify_token`), autenticação (`autenticar`, `exigir_usuario`) e conferência do dono (`checar_dono`, `exigir_dono`) | Implementado |
+| `routes/vinculo.py`, `vinculo/` | `POST /dispositivos/vincular`: código da etiqueta (HMAC), transação e limite de tentativas no Redis | Implementado |
+| `scripts/criar_provisionamento.py` | Gera o código da etiqueta de um vaso (mostrado uma só vez; `--redefinir` desvincula) | Implementado |
 | `routes/firmware.py`, `ota/` | Registro de firmware (`PUT /firmware/{alvo}`, `/retirar`), validação de versão, URL e SHA-256, OTA automático opcional | Implementado |
 | `agenda/regras.py`, `agenda/fala.py` | Regras de validação da rega e frases faladas de confirmação, recusa e cancelamento | Implementado |
 | `agenda/repositorio.py`, `agenda/agendador.py`, `agenda/servico.py` | Persistência no Firestore, execução no horário sem duplicar, recarga no reinício e orquestração do pedido | Implementado (execução no horário ainda não confirmada com o vaso real) |
@@ -214,6 +224,7 @@ Não detalhado nesta versão do documento — nível de profundidade não necess
 2. O firmware confere se o `id` já foi executado (repetido é ignorado) e limita a duração a `BOMBA_MAX_S` (15 s), mesmo que o comando peça mais.
 3. O firmware liga a bomba (relé em nível baixo), publica `bomba_ligada: true` na leitura seguinte e desliga ao fim do tempo.
 4. O firmware nunca rega por conta própria (ADR-031). A recusa de regas com a bomba já ligada, o intervalo mínimo e o solo encharcado são conferidos pelo backend.
+5. Quando a origem é o botão do app, o backend antes verifica o token e o dono do vaso (Seção 8.13).
 
 ## 6.3 Runtime Scenario 3 — Pergunta ao assistente de voz (V2)
 
@@ -249,6 +260,8 @@ Não detalhado nesta versão do documento — nível de profundidade não necess
 2. No app, o usuário conecta ao `GreenSync_BLE` e informa a rede e a senha, enviadas como `ssid,senha`.
 3. O vaso tenta conectar e notifica o app (`conectando`, `ok` ou `erro:senha`, `erro:rede`, `erro:timeout`).
 4. Só depois de conectar com sucesso as credenciais são gravadas na memória (NVS); uma senha errada não apaga a rede anterior.
+5. O app mostra o andamento da conexão BLE em mensagens claras (procurando, conectando, conectado ou o erro) e avisa quando conecta ao ESP (ADR-038).
+6. O S3 tem o próprio BLE e recebe a rede da mesma forma, sem ponte UART com o WROOM (ADR-037).
 
 ## 6.7 Runtime Scenario 7 — Atualização de firmware (OTA)
 
@@ -256,7 +269,15 @@ Não detalhado nesta versão do documento — nível de profundidade não necess
 2. O backend publica `{"acao":"atualizar", ...}` em `greensync/{deviceId}/comandos` (pela rota `/atualizar` ou automaticamente, se `OTA_AUTO` estiver ligado), depois de conferir que o vaso está online e com a bomba desligada.
 3. O vaso baixa o binário por HTTPS de `github.com`, calcula o SHA-256 enquanto grava na partição inativa e publica o progresso em `greensync/{deviceId}/ota`.
 4. Se o hash bater, o vaso reinicia na nova partição. O firmware novo precisa se confirmar (conectar ao MQTT); se não o fizer em 5 minutos, ou reiniciar mais de 3 vezes sem se confirmar, o vaso volta sozinho à versão anterior.
-5. Uma versão ruim pode ser desfeita por `POST /dispositivos/{id}/reverter` e retirada do registro por `POST /firmware/{alvo}/retirar`, que a bloqueia.
+5. Uma versão ruim pode ser desfeita por `POST /dispositivos/{id}/reverter` e retirada do registro por `POST /firmware/{alvo}/retirar`, que a bloqueia (as duas com `X-Admin-Key`).
+
+## 6.8 Runtime Scenario 8 — Login e vínculo de um vaso
+
+1. O usuário entra no app com e-mail e senha; o Firebase Authentication devolve o ID token.
+2. O app lista os vasos com `where('ownerUid', isEqualTo: uid)` (Seção 8.14). Sem vasos, mostra a tela de adicionar vaso.
+3. O usuário digita o código da etiqueta; o app chama `POST /dispositivos/vincular` com o token, o identificador do vaso e o código.
+4. O backend verifica o token, confere o limite de tentativas no Redis, compara o HMAC do código dentro de uma transação e grava `ownerUid` no vaso e `vinculado` no registro de provisionamento.
+5. O vaso passa a aparecer na lista, e as rotas de rega, atualização e pergunta passam a aceitar só esse usuário (Seção 8.13).
 
 ---
 
@@ -282,9 +303,10 @@ Custo baixo (um serviço pago; valores a confirmar no site do Render antes de co
 | Backend | Render — serviço web pago (Starter, 512 MB de RAM), instância única, sempre ativo |
 | Redis | Render Key Value |
 | Banco de dados | Firebase Firestore, região `southamerica-east1` |
+| Autenticação | Firebase Authentication (e-mail e senha) |
 | LLM / áudio de entrada | Google Gemini API (camada gratuita) |
 | Binários do firmware (OTA) | GitHub Releases |
-| App | Dispositivos móveis dos usuários/avaliadores |
+| App | Aparelho Android com o APK de release (URL do backend definida no build) |
 
 ## 7.2 Infrastructure Level 2
 
@@ -307,7 +329,7 @@ O serviço roda **um processo** (uvicorn): API HTTP, assinante MQTT e chamadas �
 
 ### Infrastructure Element 3 — Conectividade dos dispositivos (Wi-Fi)
 
-Os dois ESPs se conectam a uma rede Wi-Fi com acesso à internet, configurada por BLE pelo app (ADR-029), podendo ser trocada sem regravar o firmware (casa e faculdade). Redes de faculdade podem bloquear portas de saída diferentes de 80/443; a porta 8883 deve ser testada na rede real; o hotspot do celular é a alternativa.
+Os dois ESPs se conectam a uma rede Wi-Fi com acesso à internet, configurada por BLE pelo app, cada ESP com o próprio BLE (ADR-029, ADR-037), podendo ser trocada sem regravar o firmware (casa e faculdade). Redes de faculdade podem bloquear portas de saída diferentes de 80/443; a porta 8883 deve ser testada na rede real; o hotspot do celular é a alternativa.
 
 ---
 
@@ -342,7 +364,7 @@ Os dois ESPs se conectam a uma rede Wi-Fi com acesso à internet, configurada po
 Regras: campos extras são ignorados; payload inválido é registrado em log e descartado, sem derrubar o backend; se a leitura do DHT22 falhar (`NaN`), o firmware **não publica** aquela leitura. Intervalo de publicação: 30 s, configurável no firmware (o DHT22 exige cerca de 2 s entre leituras).
 
 - QoS: os comandos do backend saem em QoS 1 (entrega pelo menos uma vez). As leituras do firmware saem em QoS 0, limitação da biblioteca `PubSubClient`; como chegam a cada 30 s, perder uma leitura é aceitável.
-- Tópico de status: `greensync/{deviceId}/status`, payload `{"status": "online", "fw": "2.1.0"}` ou `{"status": "offline"}` (`fw` é a versão do firmware instalada).
+- Tópico de status: `greensync/{deviceId}/status`, payload `{"status": "online", "fw": "2.2.0"}` ou `{"status": "offline"}` (`fw` é a versão do firmware instalada).
   - O firmware publica `online` ao conectar, com retain.
   - O `offline` é o **Last Will**, publicado pelo broker em desconexão inesperada.
 - Tópico de comandos (backend → WROOM): `greensync/{deviceId}/comandos`. **Implementado no backend e no firmware do WROOM.**
@@ -365,6 +387,7 @@ Regras: campos extras são ignorados; payload inválido é registrado em log e d
 
 ```
 devices/{deviceId}                      (documento)
+  ownerUid: uid do usuário dono (ausente até o vínculo)
   status: "online" | "offline"
   last_seen: timestamp
   fw, fw_s3: versão do firmware instalada (do status MQTT)
@@ -386,16 +409,23 @@ firmware/{alvo}                         (documento; alvo = wroom ou s3)
   versao, url, sha256, notas
   anterior: registro da versão anterior
   bloqueadas: versões retiradas
+
+provisionamento/{deviceId}              (documento; só o backend acessa)
+  codigo_hash: HMAC do código da etiqueta
+  vinculado: booleano
+
+users/{uid}                             (documento do usuário; só o próprio lê)
 ```
 
-`updated_at` é carimbado pelo servidor a cada leitura gravada e é a base do frescor dos dados (Seção 8.7). `leitura_atual` é um campo do próprio documento (e não uma subcoleção): o app assina um único documento e recebe status e leitura juntos. A leitura atual e o registro de histórico são gravados no mesmo lote (ou ambos, ou nenhum). Campos ausentes na leitura (ex.: `umidade_ar`) ficam ausentes ou nulos.
+`updated_at` é carimbado pelo servidor a cada leitura gravada e é a base do frescor dos dados (Seção 8.7). `leitura_atual` é um campo do próprio documento (e não uma subcoleção): o app assina um único documento e recebe status e leitura juntos. A leitura atual e o registro de histórico são gravados no mesmo lote (ou ambos, ou nenhum). Campos ausentes na leitura (ex.: `umidade_ar`) ficam ausentes ou nulos. Quem pode ler cada documento está na Seção 8.14.
 
 ## 8.3 Segurança
 
 - Conexões MQTT sempre via TLS (porta 8883); o ESP precisa do certificado da CA do broker para validar a conexão.
 - O endpoint de áudio exige `X-API-Key`, guardada em variável de ambiente, para ninguém consumir a cota do Gemini; o limite de perguntas por chave fica no Redis.
 - Credenciais do broker, chave de serviço do Firebase, chave do Gemini e `X-API-Key` ficam **fora do controle de versão** (`.env` local; variáveis de ambiente no Render). O `.gitignore` cobre `.env` e arquivos de chave de serviço.
-- Firestore em modo produção: o backend usa o Admin SDK (ignora as regras); as regras para o app serão definidas junto com a frente do aplicativo.
+- Firestore em modo produção: o backend usa o Admin SDK (ignora as regras); o app só lê o que é do próprio usuário, pelas regras da Seção 8.14.
+- Usuários: login por Firebase Authentication; as rotas do app exigem o token e conferem o dono do vaso (Seção 8.13). O `/audio` segue com `X-API-Key`, porque o S3 não faz login.
 - Uma chave de serviço exposta deve ser revogada e substituída imediatamente.
 - Atualização de firmware (ADR-030): download só por HTTPS de hosts permitidos (`OTA_HOSTS_PERMITIDOS`, padrão `github.com`), SHA-256 conferido durante a gravação, registro só com `X-Admin-Key`, atualização recusada com a bomba ligada e rollback automático.
 - BLE (ADR-029): a senha do Wi-Fi trafega sem criptografia pelo canal BLE, de alcance curto e usado só durante a configuração; o pareamento com PIN é uma melhoria possível.
@@ -403,7 +433,7 @@ firmware/{alvo}                         (documento; alvo = wroom ou s3)
 
 ## 8.4 Contrato HTTP do assistente (S3 ↔ Backend)
 
-**Implementado e testado no backend. O cliente do S3 está em desenvolvimento.** Qualquer mudança aqui deve ser avisada às três frentes antes (SRS, 3.5.10).
+**Implementado e testado no backend e no S3 real, de ponta a ponta.** Qualquer mudança aqui deve ser avisada às três frentes antes (SRS, 3.5.10).
 
 ### `POST /audio` — pergunta falada, resposta falada
 
@@ -418,6 +448,8 @@ firmware/{alvo}                         (documento; alvo = wroom ou s3)
 | Parâmetro `?debug=true` | Opcional, só para depuração (ver abaixo) |
 
 Para testar com o celular, o backend também aceita mp3, m4a, aac, ogg e flac. O S3 deve mandar WAV.
+
+O S3 não faz login: a `X-API-Key` identifica o aparelho (Seção 8.13).
 
 **Resposta 200**
 
@@ -446,7 +478,7 @@ Para testar com o celular, o backend também aceita mp3, m4a, aac, ogg e flac. O
 
 ### `POST /perguntar` — pergunta em texto
 
-Serve para testar o assistente sem hardware e para o app, se necessário. Cabeçalho `X-API-Key`; corpo JSON `{"device_id": "vaso-01", "pergunta": "..."}` (pergunta de 1 a 500 caracteres). Responde 200 com:
+Serve para testar o assistente sem hardware e para o app. Exige o token do usuário (`Authorization: Bearer ...`) e que ele seja o dono do vaso (Seção 8.13); corpo JSON `{"device_id": "vaso-01", "pergunta": "..."}` (pergunta de 1 a 500 caracteres). Responde 200 com:
 
 ```json
 {
@@ -458,7 +490,7 @@ Serve para testar o assistente sem hardware e para o app, se necessário. Cabeç
 }
 ```
 
-`rega` é `null` se não houve pedido de rega; senão traz `{"resultado": "agendada" | "recusada" | "cancelada" | "nada_a_cancelar" | "falhou" | "erro" | "ignorada", "id": "..."}`. Os códigos de erro são os mesmos do `/audio` (401, 422, 429, 502).
+`rega` é `null` se não houve pedido de rega; senão traz `{"resultado": "agendada" | "recusada" | "cancelada" | "nada_a_cancelar" | "falhou" | "erro" | "ignorada", "id": "..."}`. Os códigos de erro são os do `/audio` (422, 429, 502), mais os da autenticação (401, 403, 404, Seção 8.13).
 
 ## 8.5 Validação e limites de atuação
 
@@ -519,7 +551,7 @@ O assistente não pode falar como se o último valor ainda fosse o de agora (REQ
 
 ## 8.9 Limite de perguntas e proteção dos endpoints
 
-- **Limite (REQ-FUNC-015):** janela fixa no Redis, 10 perguntas por 60 s por chave de API (`LIMITE_PERGUNTAS`, `JANELA_LIMITE_S`). Só o hash da chave vai para o Redis. `/perguntar` e `/audio` compartilham o mesmo limite.
+- **Limite (REQ-FUNC-015):** janela fixa no Redis, 10 perguntas por 60 s (`LIMITE_PERGUNTAS`, `JANELA_LIMITE_S`): por chave de API no `/audio` e por usuário (uid) no `/perguntar`. Só o hash da chave vai para o Redis.
 - **Se o Redis não estiver configurado ou cair, a pergunta passa** (e o erro é logado): preferimos o assistente no ar a derrubá-lo por causa do contador.
 - **Ordem das checagens:** chave (401), `device_id` (422), áudio (413/422) e só então o limite (429). Assim, requisições inválidas não gastam o limite nem o Gemini.
 - A chave é comparada em tempo constante. O `device_id` só aceita `^[A-Za-z0-9_-]{1,64}$`, porque vira nome de documento no Firestore.
@@ -529,11 +561,11 @@ O assistente não pode falar como se o último valor ainda fosse o de agora (REQ
 
 ## 8.10 Estratégia de testes
 
-- **Automatizados (pytest, 973 execuções):** rodam sem Gemini, Firestore, Redis ou MQTT reais, com fakes; cada teste usa os padrões de `config.py`, independentes do `.env`. Rodam só dentro do Docker: `docker compose run --rm --no-deps backend python -m pytest tests/ -q`.
+- **Automatizados (pytest, 1154 execuções no backend):** rodam sem Gemini, Firestore, Redis ou MQTT reais, com fakes; cada teste usa os padrões de `config.py`, independentes do `.env`. Rodam só dentro do Docker: `docker compose run --rm --no-deps backend python -m pytest tests/ -q`.
+- **App (Flutter, 149 testes):** `flutter test` cobre o login, a lista e o vínculo dos vasos, o painel, o histórico e o fluxo de BLE (estado, transporte e controlador, com fakes).
 - **Prova por reversão:** ao corrigir uma trava de segurança, a mudança é desfeita temporariamente para confirmar que algum teste falha, e só depois restaurada. Assim o teste prova a trava, e não apenas passa.
-- **Manuais (roteiro interno do grupo):** cobrem o que os fakes não provam: Gemini real e voz, Firestore e Redis reais, Mosquitto, e depois o firmware real. Os scripts `tests/manual_*.py` gastam cota do Gemini e ficam fora do pytest.
-- **Plano formal:** o documento `IEEE829_GreenSync_Plano_de_Testes.md` organiza níveis, critérios de aprovação, suspensão, ambiente e responsabilidades, apontando para os requisitos do SRS em vez de repeti-los.
-- **Limite conhecido:** os testes automatizados garantem o texto do prompt e as travas do backend, não a fala do modelo; a integração com o vaso real, o TLS na rede da faculdade e o app só se provam em teste conjunto.
+- **Manuais (roteiro de testes manuais):** cobrem o que os fakes não provam: Gemini real e voz, Firestore e Redis reais, Mosquitto, e depois o firmware real. Os scripts `tests/manual_*.py` gastam cota do Gemini e ficam fora do pytest.
+- **Limite conhecido:** os testes automatizados garantem o texto do prompt e as travas do backend, não a fala do modelo; a integração com o vaso real, o TLS na rede da faculdade e o Bluetooth real só se provam em teste conjunto. O teste de ponta a ponta com o vaso completo (WROOM, S3, backend, login, app e avisos de BLE) foi realizado em novembro/2026.
 
 ## 8.11 Atualização de firmware (OTA)
 
@@ -543,6 +575,7 @@ O assistente não pode falar como se o último valor ainda fosse o de agora (REQ
 - **Confirmação e rollback:** o firmware novo se confirma ao conectar ao MQTT. Sem confirmação em 5 minutos, ou depois de mais de 3 reinícios sem se confirmar, o vaso volta à partição anterior.
 - **Reversão manual:** `POST /dispositivos/{id}/reverter` (`X-Admin-Key`) manda o vaso à versão do registro e bloqueia a revertida; `POST /firmware/{alvo}/retirar` retira a versão atual e restaura a anterior.
 - **Regra de publicação:** a versão do registro precisa ser igual à `FW_VERSION` compilada no mesmo binário.
+- **Escopo:** só o WROOM é atualizado pela rede. O OTA do S3 fica para uma atualização futura (ADR-030).
 
 ## 8.12 Configuração de Wi-Fi por BLE
 
@@ -550,12 +583,47 @@ O assistente não pode falar como se o último valor ainda fosse o de agora (REQ
 - **Escrita:** `ssid,senha`. **Notificações:** `conectando`, `ok`, `erro:senha`, `erro:rede`, `erro:timeout`.
 - **Quando abre:** sem rede salva ou depois de 4 falhas seguidas de conexão. Não há botão físico.
 - **Persistência:** as credenciais vão para a NVS só depois de uma conexão bem-sucedida.
+- **Dois ESPs, dois BLE:** o S3 também tem o próprio BLE para receber a rede; não há ponte UART entre os dois (ADR-037). A ponte UART fica para uma atualização futura.
+- **Avisos no app (ADR-038):** o app mostra o estado da conexão BLE (procurando, conectando, conectado, erro) e traduz as notificações do vaso em mensagens em português.
+
+## 8.13 Autenticação, dono do vaso e vínculo
+
+- **Login:** o app autentica o usuário com Firebase Authentication (e-mail e senha) e envia `Authorization: Bearer <ID token>`. O backend verifica o token com o SDK Admin (`verify_id_token`, em uma thread, prazo de 10 s). O app não leva chave de API (ADR-034).
+- **Credencial de cada rota:**
+
+| Rota | Credencial | Observação |
+|---|---|---|
+| `POST /dispositivos/{id}/regar`, `/atualizar` | Token + dono do vaso | Rega e atualização pelo app |
+| `POST /perguntar` | Token + dono do vaso | Limite de perguntas por usuário |
+| `POST /dispositivos/vincular` | Token | Código da etiqueta (abaixo) |
+| `POST /audio` | `X-API-Key` | O S3 não faz login |
+| `POST /dispositivos/{id}/reverter`, `PUT /firmware/{alvo}`, `/firmware/{alvo}/retirar` | `X-Admin-Key` | Administração |
+
+- **Erros da autenticação:** 401 (token ausente, inválido ou expirado); 503 (o backend não conseguiu verificar o token); 404 (vaso inexistente); 403 (o vaso é de outro usuário ou não tem dono); 502 (o backend não conseguiu consultar o dono).
+- **Vínculo (ADR-035):** cada vaso tem um código de 8 caracteres na etiqueta (sem `0`, `O`, `1`, `I`, `L`; aceita minúsculas, espaço e hífen). O backend guarda só o HMAC (`CODIGO_PEPPER`) em `provisionamento/{deviceId}`. O administrador gera o código dentro do Docker: `docker compose run --rm --no-deps backend python -m scripts.criar_provisionamento vaso-01` (`--redefinir` desvincula o vaso; o histórico fica).
+- `POST /dispositivos/vincular`: transação, comparação em tempo constante, **404** genérico para código errado, **409** se o vaso já é da própria conta, limite de 5 tentativas por usuário e 20 por IP a cada 300 s no Redis, e recusa (**503**) se o Redis estiver fora ou o pepper vazio. `PROXIES_CONFIAVEIS=1` no Render faz o backend ler o IP real.
+- **Transição:** `AUTH_LEGADO_API_KEY` (padrão `false`) faz as rotas do app aceitarem também a `X-API-Key`; um token inválido nunca cai para a chave. Está ligada no Render durante a transição e será desligada ao fim da transição, junto com a troca da chave do S3.
+- **Limitações aceitas:** a revogação do token não é conferida a cada chamada; o e-mail não precisa estar verificado; a chave do S3 continua capaz de consultar e regar qualquer vaso pelo `/audio`.
+
+## 8.14 Regras de acesso do Firestore
+
+As regras estão em `backend/firestore.rules` (ADR-036). O backend usa o SDK Admin e ignora as regras; elas valem só para o app.
+
+| Caminho | O app pode |
+|---|---|
+| `devices/{id}` (inclui `leitura_atual`) | Ler, se `ownerUid` for o uid do usuário |
+| `devices/{id}/historico/{...}` | Ler, se for o dono do documento pai |
+| `devices/{id}/agendamentos/{...}` | Ler, se for o dono do documento pai; mudar `status` de `pendente` para `cancelada`, alterando só esse campo |
+| `users/{uid}` | Ler o próprio documento |
+| `provisionamento/{id}`, `firmware/{alvo}` | Nada |
+
+O app lista os vasos com `where('ownerUid', isEqualTo: uid)`; uma consulta sem esse filtro é negada.
 
 ---
 
 # 9. Architecture Decisions
 
-Ver documento separado **ADR — Decisões — GreenSync**, que registra as decisões arquiteturais (ADR-001 a ADR-033). Decisões recentes, desta versão do documento:
+Ver documento separado **ADR — Decisões — GreenSync**, que registra as decisões arquiteturais (ADR-001 a ADR-038). Decisões recentes, desta versão do documento:
 
 | ADR | Tema |
 |---|---|
@@ -579,6 +647,11 @@ Ver documento separado **ADR — Decisões — GreenSync**, que registra as deci
 | ADR-030 | Atualização de firmware pela rede (OTA) com GitHub Releases e rollback |
 | ADR-031 | Rega somente por comando; sem irrigação automática no firmware |
 | ADR-032 | Palavra de ativação "Hi ESP" detectada no próprio S3 |
+| ADR-034 | Login com Firebase Authentication e token verificado no backend |
+| ADR-035 | Dono do vaso e vínculo por código da etiqueta |
+| ADR-036 | Regras do Firestore: o app só lê o que é do usuário |
+| ADR-037 | S3 com BLE próprio; sem ponte UART nesta entrega (ajusta a ADR-029) |
+| ADR-038 | Avisos de conexão BLE no app |
 
 ---
 
@@ -606,6 +679,9 @@ Ver Seção 3.3 do documento SRS — Requisitos para os requisitos de qualidade 
 | Modelo principal do Gemini lento ou fora do ar | Timeout ou 503 | O backend tenta o modelo reserva; só se todos falharem a rota responde 502 |
 | Atualização de firmware com binário ruim | Hash errado, ou firmware novo que não conecta | O vaso recusa o binário com hash errado; se o novo não se confirmar, volta sozinho à versão anterior |
 | Rede Wi-Fi com senha errada | Usuário digita a senha errada no app | O vaso notifica `erro:senha` e mantém a rede salva anterior |
+| Usuário tenta regar um vaso que não é dele | Token válido de quem não é o dono | O backend responde 403 e nada é publicado; o app também não lê o vaso (regras do Firestore) |
+| Token vencido ou inválido | Chamada ao backend com token expirado | O backend responde 401 e nada é executado |
+| Tentativas de adivinhar o código do vaso | Várias tentativas com códigos errados | Resposta genérica 404 e limite por usuário e por IP; com o Redis fora, o vínculo é recusado |
 
 ---
 
@@ -623,19 +699,21 @@ Ver Seção 3.3 do documento SRS — Requisitos para os requisitos de qualidade 
 | Plano do EMQX Cloud | Limites de conexões e mensagens do plano serverless | Acompanhar o uso; Mosquitto local para desenvolvimento |
 | Firewall da faculdade | Redes de faculdade podem bloquear a porta 8883 | Testar na rede real; alternativa de MQTT sobre WebSocket seguro na 443 |
 | Cotas do Gemini | Limites do plano gratuito (incluindo áudio) | Acompanhar o uso; isolar a chamada em `responder(audio, leitura)` para trocar de provedor |
-| Contrato de áudio ainda não validado com o S3 | O contrato MQTT está validado com o WROOM; o cliente HTTP de áudio do S3 está em desenvolvimento (Seção 8.4) | Testar o S3 com o backend; qualquer mudança de contrato é avisada antes |
+| OTA do S3 e ponte UART | O S3 é atualizado por cabo, e cada ESP configura a rede pelo próprio BLE | Atualização futura: OTA do S3 e ponte UART (ADR-030, ADR-037) |
 | Hardware do S3 | Montagem instável (fios soltos, mau contato no microfone) em protoboard | Soldar as ligações, usar fios curtos e testar cada módulo isoladamente |
 | TLS sem validação no firmware | Na bancada, o certificado do broker e o do download do OTA não são validados | Configurar a CA no firmware e desligar `TLS_INSEGURO` e `OTA_TLS_INSEGURO` antes da entrega final |
 | Senha do Wi-Fi sem criptografia no BLE | A credencial trafega em claro durante a configuração | Alcance curto e janela curta; pareamento com PIN como melhoria |
 | Alto-falante de 1 W | Tom contínuo em volume alto pode queimar a bobina | Limitar o volume do firmware; a voz tem picos curtos |
 | Tamanho da resposta de áudio no S3 | A voz chega em WAV de 24 kHz, cerca de 350 a 380 KB para 8 s | O S3 tem 8 MB de PSRAM, suficientes para guardar a resposta; se faltar memória, tocar em streaming ou gerar a voz em 16 kHz |
 | Modelo principal do Gemini instável | Em testes, estourou o prazo ou deu 503 com frequência | Modelo reserva automático (Seção 8.8); trocar a ordem dos modelos no `.env` |
-| pH simulado | O pH da demonstração não é medido (ADR-024) | Dizer isso na apresentação; trocar pela sonda real mexe só no firmware |
+| pH simulado | O pH da demonstração não é medido (ADR-024) | Informar sempre que o pH é simulado; trocar pela sonda real mexe só no firmware |
 | Rega depende do backend | Sem irrigação automática no firmware (ADR-031), a planta só é regada se backend, broker e rede estiverem no ar | Agendar regas com folga e manter o backend sempre ativo (ADR-019); uma regra local com histerese é uma evolução possível |
-| Chave de API única | Quem tem a chave consulta e rega qualquer `deviceId`; a chave fica embutida no firmware do S3 | Aceito para o projeto; uma chave por vaso mudaria o contrato. Trocar a chave se vazar |
+| Chave de API do S3 | Quem tem a chave consulta e rega qualquer `deviceId` pelo `/audio`; a chave fica embutida no firmware do S3 | Aceito para o projeto; uma chave por vaso mudaria o contrato. Ao fim da transição, trocar a chave (só o S3 a usa) e desligar `AUTH_LEGADO_API_KEY` |
+| Token revogado ainda vale | O backend não consulta a revogação a cada chamada | Aceito: o token expira sozinho; o vaso só é controlado por quem é o dono |
+| E-mail sem verificação | A conta não exige e-mail verificado | Aceito: o vaso só se vincula com o código da etiqueta (ADR-035) |
 | Recarga das regas na subida sem nova tentativa | Se o Firestore estiver fora quando o backend sobe, as regas pendentes só voltam no próximo reinício e podem expirar (tolerância de 5 min) | Raro; repetir a recarga em segundo plano é melhoria futura |
 | Regas com gravação incerta | Se o Firestore cair logo depois de o comando sair, a rega pode ficar `executando` até o próximo reinício | Continua contando no intervalo mínimo; no reinício vira `falhou` e nunca repete |
-| Testes com fakes não provam o mundo real | A suíte (973 execuções) usa fakes; o Gemini, o Firestore, a bomba e a rede da faculdade só se provam em teste real | Testes manuais do grupo e Plano de Testes; testar com o firmware em grupo antes da demonstração |
+| Testes com fakes não provam o mundo real | A suíte (1154 execuções no backend, 149 no app) usa fakes; o Gemini, o Firestore, a bomba e a rede da faculdade só se provam em teste real | Testes manuais; testar com o vaso real |
 
 ---
 
@@ -657,6 +735,10 @@ Ver Seção 3.3 do documento SRS — Requisitos para os requisitos de qualidade 
 | BLE | Bluetooth Low Energy; o app o usa para enviar a rede Wi-Fi ao vaso |
 | OTA | Atualização de firmware pela rede (Seção 8.11) |
 | Rollback | Volta automática do vaso à versão anterior do firmware quando a nova não se confirma |
+| Firebase Authentication | Serviço do Firebase que autentica o usuário (e-mail e senha) e emite o ID token |
+| ID token | Credencial assinada que o app envia ao backend em `Authorization: Bearer`; identifica o usuário (uid) |
+| `ownerUid` | Campo do vaso com o uid do usuário dono; base das regras do Firestore e da conferência do backend |
+| Vínculo | Associação de um vaso à conta do usuário, feita com o código da etiqueta (Seção 8.13) |
 | Display OLED (SSD1306) | Tela do ESP32-S3 que mostra, por padrão, a carinha da planta e troca para os dados dos sensores durante uma resposta de voz (ADR-023) |
 | Frescor (dos dados) | Se a leitura é recente o bastante para ser tratada como "agora" (Seção 8.7) |
 | V1 | Primeira fase de entrega: vaso do ESP32-WROOM (sensores, bomba, sincronização de dados, app, BLE e OTA) |

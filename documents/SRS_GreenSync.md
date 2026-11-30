@@ -1,10 +1,10 @@
 # Software Requirements Specification
 ## Para GreenSync
 
-Version 0.7
+Version 0.9
 Prepared by [GreenSync]
 [Faculdade Nova Roma]
-09 de novembro de 2026
+29 de novembro de 2026
 
 ## Table of Contents
 <!-- TOC -->
@@ -42,8 +42,9 @@ Prepared by [GreenSync]
 | Grupo GreenSync | 01/10/2026 | Definição de que o display OLED fica no ESP32-S3 (junto com a voz) e alterna entre a carinha da planta e os dados dos sensores ao ser feita uma pergunta — resolve a pendência deixada em aberto pela ADR-016 (ADR-023); novo requisito REQ-FUNC-016 | 0.4 |
 | Grupo GreenSync | 03/11/2026 | Backend implementado: contrato HTTP de áudio definido (`X-Tela`, `X-Dados`, códigos de erro), limites da rega e do limite de perguntas definidos, TTS pelo Gemini, pedido de rega por saída estruturada (ADR-024 a ADR-026), tabela de verificação atualizada com os testes | 0.5 |
 | Grupo GreenSync | 09/11/2026 | Revisão do backend: trava de palavra também no cancelamento, publicação incerta do comando, Firestore lento tratado como "sem dados", padrões do Gemini e duração da rega de 15 s na demonstração (ADR-025 e ADR-026, Arc42 8.5 e 8.8) | 0.6 |
-| Grupo GreenSync | 09/11/2026 | pH falado sempre com o valor exato (ADR-027); testes das rotas contra falha real do Firestore; estratégia de testes (ADR-028) e novo Plano de Testes em formato IEEE 829; suíte com 448 testes | 0.7 |
+| Grupo GreenSync | 09/11/2026 | pH falado sempre com o valor exato (ADR-027); testes das rotas contra falha real do Firestore; estratégia de testes (ADR-028); suíte com 448 testes | 0.7 |
 | Grupo GreenSync | 23/11/2026 | Fases redefinidas: V1 é o vaso do WROOM, V2 é a voz do S3, sem GPRS (ADR-033; REQ-FUNC-010 retirado); firmware do WROOM funcionando (sensores reais, bomba, BLE e OTA); rega somente por comando (ADR-031); configuração de Wi-Fi por BLE (ADR-029); atualização OTA (ADR-030); palavra de ativação no S3 (ADR-032); novos requisitos REQ-FUNC-017 e REQ-FUNC-018; metas de desempenho definidas; suíte com 973 testes | 0.8 |
+| Grupo GreenSync | 29/11/2026 | Login de usuários com Firebase Authentication, dono do vaso, vínculo por código e leitura restrita aos próprios vasos (ADR-034 a ADR-036; novos requisitos REQ-FUNC-019 a REQ-FUNC-023); S3 com BLE próprio e sem ponte UART, OTA do S3 e ponte UART como atualização futura (ADR-037); avisos de conexão BLE no app (ADR-038); "Hi ESP" implementada no S3; teste de ponta a ponta do vaso completo; REQ-FUNC-009 (mute físico) retirado; suíte com 1154 testes no backend e 149 no app | 0.9 |
 
 ## 1. Introduction
 
@@ -51,17 +52,17 @@ Este documento especifica os requisitos do GreenSync, um vaso inteligente com as
 
 ### 1.1 Document Purpose
 
-Este SRS define **o que** o sistema GreenSync deve fazer, para orientar o desenvolvimento paralelo das três frentes do projeto (hardware/firmware, backend, aplicativo) e servir de referência para a avaliação do que foi entregue em cada fase. É usado pelo grupo para alinhar escopo antes de codar e pelos avaliadores da demonstração.
+Este SRS define **o que** o sistema GreenSync deve fazer, para orientar o desenvolvimento paralelo das três frentes do projeto (hardware/firmware, backend, aplicativo) e servir de referência para a verificação do que foi entregue em cada fase. É usado para alinhar o escopo entre as frentes antes da implementação.
 
 ### 1.2 Product Scope
 
-O GreenSync é um vaso inteligente que monitora pH do solo, umidade do solo, temperatura e umidade do ar, controla irrigação automática por bomba d'água, e sincroniza esses dados em tempo real com um aplicativo mobile via nuvem (MQTT → backend → Firebase). O sistema usa dois microcontroladores: um ESP32-WROOM (sensores e bomba, comunicação via MQTT) e um ESP32-S3 (voz e display, comunicação via HTTP com o backend).
+O GreenSync é um vaso inteligente que monitora pH do solo, umidade do solo, temperatura e umidade do ar, aciona a bomba d'água por comandos validados pelo backend (ADR-031), e sincroniza esses dados em tempo real com um aplicativo mobile via nuvem (MQTT → backend → Firebase). Cada usuário entra no app com login e vê só os vasos vinculados à sua conta (ADR-034 a ADR-036). O sistema usa dois microcontroladores: um ESP32-WROOM (sensores e bomba, comunicação via MQTT) e um ESP32-S3 (voz e display, comunicação via HTTP com o backend).
 
 Na V2, o sistema inclui também um assistente de voz (LLM em nuvem, Google Gemini) que responde como a própria planta, com base nos dados reais dos sensores, e pode agendar regas por comando de voz, com validação no backend.
 
-**Incluído no escopo:** aquisição e envio de dados de sensores, rega por comando, sincronização em nuvem, aplicativo de acompanhamento, configuração de Wi-Fi por BLE e atualização de firmware pela rede (OTA), sem regravar por cabo (V1), assistente de voz com personalidade da planta (V2), display com carinha da planta que alterna para os dados dos sensores ao ser perguntado (V2), rega por comando de voz com agendamento validado (V2).
+**Incluído no escopo:** aquisição e envio de dados de sensores, rega por comando, sincronização em nuvem, aplicativo de acompanhamento, configuração de Wi-Fi por BLE e atualização de firmware pela rede (OTA), sem regravar por cabo (V1), assistente de voz com personalidade da planta (V2), display com carinha da planta que alterna para os dados dos sensores ao ser perguntado (V2), rega por comando de voz com agendamento validado (V2), login de usuários, vínculo de vasos por código e leitura restrita aos próprios vasos (V1), avisos de conexão BLE no app (V1).
 
-**Fora do escopo:** controle de iluminação artificial (removido do projeto), armazenamento local/offline de dados, dashboard web (o app é o único meio de acompanhamento), controle por voz de qualquer atuador além da rega pela bomba, configuração de Wi-Fi pelo aplicativo via Bluetooth (melhoria futura), suporte a múltiplos vasos/usuários simultâneos.
+**Fora do escopo:** controle de iluminação artificial (removido do projeto), armazenamento local/offline de dados, dashboard web (o app é o único meio de acompanhamento), controle por voz de qualquer atuador além da rega pela bomba, atualização OTA do ESP32-S3 e ponte UART entre os dois ESPs (atualização futura).
 
 ### 1.3 Definitions, Acronyms, and Abbreviations
 
@@ -72,8 +73,10 @@ Na V2, o sistema inclui também um assistente de voz (LLM em nuvem, Google Gemin
 | Broker MQTT | Serviço intermediário que recebe mensagens publicadas e as distribui aos assinantes de um tópico |
 | DHT22 | Sensor digital de temperatura e umidade do ar |
 | EMQX Cloud | Broker MQTT gerenciado na nuvem, usado no projeto (ADR-014) |
+| Firebase Authentication | Serviço do Firebase que autentica o usuário (e-mail e senha) e emite o ID token |
 | Firestore | Banco de dados de documentos do Firebase, usado para sincronizar dados em tempo real com o app |
 | Function calling | Recurso em que o LLM devolve um pedido de ação estruturado (ex.: agendar rega) em vez de texto livre; quem executa é o backend |
+| ID token | Credencial assinada que o app envia ao backend em `Authorization: Bearer`; identifica o usuário (uid) |
 | Histerese | Margem de segurança que evita ligar/desligar repetidamente a bomba quando o valor oscila perto do limiar |
 | Last Will (MQTT) | Mensagem publicada automaticamente pelo broker quando um cliente se desconecta inesperadamente |
 | LLM | Large Language Model — modelo de linguagem usado pelo assistente de voz |
@@ -90,6 +93,7 @@ Na V2, o sistema inclui também um assistente de voz (LLM em nuvem, Google Gemin
 | UI | User Interface |
 | V1 | Primeira fase de entrega: vaso do ESP32-WROOM (sensores, bomba, sincronização de dados, app, BLE e OTA) |
 | V2 | Segunda fase de entrega: voz e display no ESP32-S3 |
+| Vínculo | Associação de um vaso à conta do usuário, feita com o código da etiqueta |
 | YL-69 | Sensor resistivo de umidade do solo, de duas hastes; exige calibração |
 
 ### 1.4 References
@@ -97,9 +101,8 @@ Na V2, o sistema inclui também um assistente de voz (LLM em nuvem, Google Gemin
 | Referência | Tipo | Local |
 |---|---|---|
 | Lista de Componentes de Hardware — GreenSync | Normativo | Documento do grupo (Word) |
-| ADR — Decisões — GreenSync | Normativo | `docs/ADR_GreenSync_Decisões.md` |
-| Arc42 — SDD — GreenSync | Normativo | `docs/Arc42_GreenSync_SDD.md` |
-| Plano de Testes — GreenSync (IEEE 829) | Normativo | `docs/IEEE829_GreenSync_Plano_de_Testes.md` |
+| ADR — Decisões — GreenSync | Normativo | `documents/ADR_GreenSync.md` |
+| Arc42 — SDD — GreenSync | Normativo | `documents/SDD_GreenSync.md` |
 | Documentação EMQX Cloud | Informativo | site oficial do provedor |
 | Documentação Render | Informativo | site oficial do provedor |
 | Documentação Google Gemini API | Informativo | site oficial do provedor |
@@ -118,15 +121,17 @@ O GreenSync é um produto novo, desenvolvido do zero como projeto acadêmico. O 
 ### 2.2 Product Functions
 
 - Medir pH do solo, umidade do solo, temperatura e umidade do ar continuamente
-- Acionar automaticamente a bomba d'água quando a umidade do solo estiver abaixo do limiar configurado (regra base, no firmware)
+- Acionar a bomba d'água somente por comando validado pelo backend, vindo do app, da voz ou da agenda (ADR-031), com tempo máximo de bomba ligada no firmware
 - Publicar as leituras dos sensores via MQTT para a nuvem
 - Persistir os dados recebidos no Firebase (leitura atual + histórico)
 - Exibir os dados em tempo real e o histórico no aplicativo mobile
 - Indicar visualmente o estado da planta em um display OLED no ESP32-S3, alternando entre uma carinha (personalidade da planta) e os dados dos sensores quando o usuário pergunta algo por voz
 - Responder perguntas faladas sobre o estado da planta, como se fosse a própria planta, usando um assistente de voz (V2)
 - Agendar e executar regas pedidas por voz, com validação no backend e limites no firmware (V2)
-- Permitir mudo físico do microfone por botão dedicado
 - Permitir configurar o Wi-Fi dos dispositivos sem regravar o firmware (V1)
+- Autenticar o usuário no app e vincular vasos à conta pelo código da etiqueta (V1)
+- Mostrar ao usuário só os vasos da própria conta (V1)
+- Avisar no app o andamento da conexão BLE com os ESPs (V1)
 
 ### 2.3 Product Constraints
 
@@ -135,6 +140,7 @@ O GreenSync é um produto novo, desenvolvido do zero como projeto acadêmico. O 
 - O backend **deve** ser implementado em Python com FastAPI, em processo único, sem Celery (ADR-015)
 - O sistema **deve** incluir o Redis; seus usos estão definidos na ADR-015
 - O aplicativo **deve** ser implementado em Flutter
+- O aplicativo **deve** autenticar o usuário com Firebase Authentication (ADR-034)
 - O armazenamento em nuvem **deve** usar Firebase (Firestore)
 - O sistema **não deve** depender de armazenamento local (sem microSD) — toda a persistência é em nuvem
 - O orçamento de serviços em nuvem **deve** permanecer em camada gratuita ou de baixo custo, com o serviço pago do Render como única exceção prevista — ver ADR-019 e Seção 3.5.7
@@ -145,7 +151,6 @@ O GreenSync é um produto novo, desenvolvido do zero como projeto acadêmico. O 
 | Perfil | Descrição | Frequência de uso | Expectativas |
 |---|---|---|---|
 | Usuário doméstico | Pessoa cuidando de uma planta em casa | Diária/casual, via app | Ver o estado da planta rapidamente, sem precisar entender os dados técnicos |
-| Avaliador | Avalia o projeto | Pontual, na demonstração | Ver o sistema funcionando de ponta a ponta, entender as decisões técnicas tomadas |
 | Integrante do grupo (desenvolvimento) | Desenvolve/mantém uma das três frentes | Constante durante o desenvolvimento | Interfaces (MQTT, Firestore, API) bem definidas entre as frentes |
 
 ### 2.5 Assumptions and Dependencies
@@ -161,18 +166,20 @@ O GreenSync é um produto novo, desenvolvido do zero como projeto acadêmico. O 
 | O sensor de solo YL-69 (resistivo) suporta o período de uso do projeto e pode ser calibrado | Leituras derivariam com a corrosão; alternativa: sensor capacitivo |
 | O uso definido para o Redis (contexto de conversa e limite de perguntas) atende ao projeto | Seria preciso ajustar o uso (fila, cache ou ambos) |
 | O GitHub (Releases) fica acessível ao vaso para o download do OTA | A atualização de firmware falharia; o vaso continuaria funcionando na versão atual |
+| O Firebase Authentication fica disponível durante o uso | Ninguém conseguiria entrar no app nem chamar as rotas protegidas |
 
 ### 2.6 Apportioning of Requirements
 
 | Área de requisito | Fase | Responsável |
 |---|---|---|
 | Leitura de sensores, publicação MQTT, execução de comandos de rega (ESP32-WROOM) | V1 | Hardware/firmware |
-| Captura e reprodução de áudio, palavra de ativação, display (rosto/dados), botão de mute, envio HTTP (ESP32-S3) | V2 | Hardware/firmware |
+| Captura e reprodução de áudio, palavra de ativação, display (rosto/dados), envio HTTP, configuração de Wi-Fi pelo BLE próprio (ESP32-S3) | V2 | Hardware/firmware |
 | Configuração de Wi-Fi por BLE e atualização OTA (ESP32-WROOM) | V1 | Hardware/firmware, Backend e App |
 | Backend (assinatura MQTT, validação, escrita no Firestore) | V1 | Backend |
 | Módulo de IA (Gemini, personalidade, pedido de rega por saída estruturada, estado da tela), endpoints de áudio e texto, Redis | V2 | Backend |
 | Agendamento e validação de regas, comandos MQTT | V1 e V2 | Backend + Hardware/firmware |
 | App — exibição de dados em tempo real, histórico e, se possível, agendamentos | V1 | App/design |
+| Login, vínculo de vasos, autorização por dono e regras do Firestore | V1 | Backend e App |
 
 ## 3. Requirements
 
@@ -185,8 +192,9 @@ O GreenSync é um produto novo, desenvolvido do zero como projeto acadêmico. O 
 - O app deve exibir um gráfico de histórico de pelo menos uma das grandezas monitoradas (ex.: umidade do solo ao longo do tempo).
 - O app pode exibir as regas agendadas e permitir cancelá-las, lendo os agendamentos do Firestore (desejável).
 - O vaso possui um display OLED no ESP32-S3 mostrando, por padrão, um "rosto" com expressões simples que refletem a personalidade e o estado da planta. Ao ser feita uma pergunta por voz, o display troca temporariamente para mostrar os dados do sensor relevantes (ex.: temperatura, umidade, pH), voltando à carinha ao final da resposta — não é interativo, só informativo (ver REQ-FUNC-016).
-- O usuário interage por voz com a planta por meio do microfone e do alto-falante do ESP32-S3, com botão físico de mute e palavra de ativação ("Hi ESP", ADR-032).
-- O app configura o Wi-Fi do vaso por BLE quando não há rede salva (REQ-FUNC-013). O vaso anuncia `GreenSync_BLE`; o app envia `ssid,senha` e recebe o estado da conexão.
+- O usuário interage por voz com a planta por meio do microfone e do alto-falante do ESP32-S3, com palavra de ativação ("Hi ESP", ADR-032). O botão BOOT da placa também serve para falar.
+- O app começa na tela de entrada (e-mail e senha, REQ-FUNC-019) e depois mostra a lista dos vasos do usuário, com a opção de adicionar um vaso pelo código da etiqueta (REQ-FUNC-021).
+- O app configura o Wi-Fi do vaso por BLE quando não há rede salva (REQ-FUNC-013). O vaso anuncia `GreenSync_BLE`; o app envia `ssid,senha`, recebe o estado da conexão e o mostra em mensagens claras (REQ-FUNC-023).
 - O app segue as diretrizes do Material Design (padrão do Flutter); não há requisito formal de acessibilidade.
 
 #### 3.1.2 Hardware Interfaces
@@ -197,8 +205,9 @@ O GreenSync é um produto novo, desenvolvido do zero como projeto acadêmico. O 
   - Sensor de pH: interface analógica (ADC1 do ESP32, ou ADC externo opcional ADS1115 via I2C).
   - Sensor de temperatura e umidade do ar (DHT22): interface digital de 1 fio (protocolo próprio do DHT).
   - Bomba d'água: acionada por módulo relé de 2 canais, em nível baixo (GPIO 23), com diodo de roda-livre na bomba. A bomba usa fonte de 5 V separada.
-- **ESP32-S3:** microfone INMP441 (I2S), alto-falante via amplificador (I2S), display OLED (SSD1306, interface I2C) mostrando a carinha da planta ou os dados dos sensores (ADR-023), botão físico de mute. A palavra de ativação dispensa o botão de falar.
+- **ESP32-S3:** microfone INMP441 (I2S), alto-falante via amplificador (I2S), display OLED (SSD1306, interface I2C) mostrando a carinha da planta ou os dados dos sensores (ADR-023). A palavra de ativação dispensa o botão de falar.
 - O WROOM não tem botão físico de Wi-Fi: o BLE abre sozinho quando não há rede salva ou depois de 4 falhas seguidas de conexão.
+- O ESP32-S3 tem o próprio BLE para receber a rede Wi-Fi (ADR-037). Não há ligação UART entre os dois ESPs; a ponte UART fica para uma atualização futura.
 - Alimentação: fonte externa única de 5V, dimensionada com folga para os dois ESPs e a bomba (sugestão: 5V/3A); regulador de tensão reduz para 3,3V onde necessário; capacitor de desacoplamento para evitar reinícios quando a bomba liga.
 
 #### 3.1.3 Software Interfaces
@@ -207,8 +216,10 @@ O GreenSync é um produto novo, desenvolvido do zero como projeto acadêmico. O 
 |---|---|---|---|
 | Broker MQTT (EMQX Cloud) | ESP32-WROOM → Broker | MQTT sobre TLS (porta 8883) | Leituras de sensores e status em JSON |
 | Broker MQTT (EMQX Cloud) | Broker → Backend | MQTT sobre TLS (porta 8883) | Leituras e status (assinatura de tópico) |
-| Broker MQTT (EMQX Cloud) | Backend → Broker → ESP32-WROOM | MQTT sobre TLS (porta 8883) | Comandos de rega em JSON (tópico `comandos`, **proposta**) |
+| Broker MQTT (EMQX Cloud) | Backend → Broker → ESP32-WROOM | MQTT sobre TLS (porta 8883) | Comandos de rega, atualização e reversão em JSON (tópico `comandos`) |
 | Backend | ESP32-S3 ↔ Backend | HTTPS, cabeçalho `X-API-Key` | Áudio da pergunta → áudio da resposta + estado da tela (cabeçalhos `X-Tela` e `X-Dados`, Arc42 8.4) |
+| Backend | App → Backend | HTTPS, `Authorization: Bearer` (ID token) | Rega, atualização, pergunta em texto e vínculo de vaso (Arc42, 8.13) |
+| Firebase Authentication | App → Firebase; Backend → Firebase | SDK cliente (login) e SDK Admin (verificação do token) | Login do usuário e ID token |
 | Firebase (Firestore) | Backend → Firestore | SDK Admin (gRPC/HTTPS) | Leitura atual, histórico, status e agendamentos |
 | Firebase (Firestore) | Firestore → App | FlutterFire (SDK cliente) | Listeners em tempo real |
 | Redis | Backend → Redis | Protocolo Redis (`REDIS_URL`) | Contexto de conversa e contadores de limite |
@@ -278,11 +289,11 @@ O GreenSync é um produto novo, desenvolvido do zero como projeto acadêmico. O 
 - More Information: Entrada de áudio direta no Gemini (sem STT separado) validada em testes; TTS pelo Gemini (ADR-018). O estado da planta (ex.: com sede) é calculado pelo backend a partir de limiares configuráveis; o LLM apenas dá a voz. O contexto curto da conversa (últimas 3 trocas, 5 min de validade) fica no Redis e só ajuda a entender referências; os números vêm sempre dos dados atuais. Se o dado estiver velho ou o vaso offline, a planta avisa em vez de falar como se fosse de agora (Arc42, 8.7). Pedidos de rega seguem o REQ-FUNC-011. A troca de tela do display segue o REQ-FUNC-016.
 
 - ID: REQ-FUNC-009
-- Title: Mute físico do microfone
-- Statement: O sistema shall permitir que o usuário corte fisicamente a captura de áudio por meio de um botão/switch dedicado no ESP32-S3.
-- Rationale: Privacidade — o assistente de voz não deve escutar continuamente sem controle do usuário.
-- Acceptance Criteria: Com o botão acionado, nenhum áudio é capturado pelo INMP441.
-- Verification Method: Inspection
+- Title: Mute físico do microfone (retirado)
+- Statement: Requisito retirado: o ESP32-S3 não tem botão de mute.
+- Rationale: A privacidade passa a ser tratada pela palavra de ativação detectada localmente (REQ-FUNC-018, ADR-032): o áudio só sai do vaso depois de "Hi ESP" ou do botão BOOT.
+- Acceptance Criteria: Não se aplica.
+- Verification Method: Não se aplica
 
 
 - ID: REQ-FUNC-011
@@ -307,7 +318,7 @@ O GreenSync é um produto novo, desenvolvido do zero como projeto acadêmico. O 
 - Rationale: A equipe alterna entre redes (casa e faculdade); regravar o firmware a cada troca é inviável.
 - Acceptance Criteria: O vaso é levado de uma rede para outra e volta a conectar sem regravar o firmware, pelo BLE. Com a senha errada, o vaso notifica `erro:senha` e mantém a rede anterior.
 - Verification Method: Demonstration
-- More Information: Ver ADR-029. Serviço `4fafc201-1fb5-459e-8fcc-c5c9c331914b`, característica `beb5483e-36e1-4688-b7f5-ea07361b26a8`. A senha trafega sem criptografia no BLE (Arc42, 8.3). Hotspot do celular é o plano B.
+- More Information: Ver ADR-029. Serviço `4fafc201-1fb5-459e-8fcc-c5c9c331914b`, característica `beb5483e-36e1-4688-b7f5-ea07361b26a8`. A senha trafega sem criptografia no BLE (Arc42, 8.3). O S3 tem o próprio BLE para receber a rede (ADR-037). Hotspot do celular é o plano B.
 
 - ID: REQ-FUNC-014
 - Title: Endpoint de áudio autenticado
@@ -315,15 +326,15 @@ O GreenSync é um produto novo, desenvolvido do zero como projeto acadêmico. O 
 - Rationale: Impedir que terceiros consumam a cota do LLM; manter o áudio fora do MQTT (ADR-017).
 - Acceptance Criteria: Requisição sem chave ou com chave inválida é recusada; com chave válida, retorna a resposta em áudio.
 - Verification Method: Test
-- More Information: Contrato definido no Arc42, Seção 8.4: entrada em WAV 16 kHz, 16 bits, mono (até 15 s e 1 MB), com `X-API-Key` e `X-Device-Id`; resposta em WAV (24 kHz por padrão) na mesma requisição, com `X-Tela` e `X-Dados`.
+- More Information: Contrato definido no Arc42, Seção 8.4: entrada em WAV 16 kHz, 16 bits, mono (até 15 s e 1 MB), com `X-API-Key` e `X-Device-Id`; resposta em WAV (24 kHz por padrão) na mesma requisição, com `X-Tela` e `X-Dados`. O S3 não faz login: a `X-API-Key` identifica o aparelho (ADR-034).
 
 - ID: REQ-FUNC-015
 - Title: Limite de perguntas por chave de API
-- Statement: O backend shall limitar o número de perguntas aceitas por chave de API em uma janela de tempo, usando o Redis.
+- Statement: O backend shall limitar o número de perguntas aceitas, por chave de API (no `/audio`) ou por usuário (no `/perguntar`), em uma janela de tempo, usando o Redis.
 - Rationale: Proteger a cota gratuita do LLM e evitar uso abusivo.
 - Acceptance Criteria: Excedido o limite, novas perguntas são recusadas até a janela liberar.
 - Verification Method: Test
-- More Information: 10 perguntas por janela de 60 s por chave de API (configurável); `/perguntar` e `/audio` compartilham o limite; excedido, a resposta é 429 com `Retry-After`; se o Redis cair, a pergunta passa (Arc42, 8.9).
+- More Information: 10 perguntas por janela de 60 s (configurável), por chave de API no `/audio` e por usuário no `/perguntar`; excedido, a resposta é 429 com `Retry-After`; se o Redis cair, a pergunta passa (Arc42, 8.9).
 
 - ID: REQ-FUNC-016
 - Title: Display com alternância entre carinha e dados dos sensores
@@ -347,7 +358,47 @@ O GreenSync é um produto novo, desenvolvido do zero como projeto acadêmico. O 
 - Rationale: Permitir falar com a planta sem botão e sem que o microfone envie áudio continuamente.
 - Acceptance Criteria: Sem a palavra de ativação, nenhuma requisição é enviada a `/audio`. Com ela, a pergunta seguinte é capturada e a resposta é reproduzida.
 - Verification Method: Demonstration
-- More Information: Ver ADR-032 (ESP-SR, 8 MB de PSRAM do S3). É a última etapa do firmware do S3; o backend mantém `WAKE_WORD_ATIVA` desligado.
+- More Information: Ver ADR-032 (ESP-SR, 8 MB de PSRAM do S3). Implementada no firmware do S3 e testada; o botão BOOT continua disponível como alternativa para os testes. O backend mantém `WAKE_WORD_ATIVA` desligado.
+
+- ID: REQ-FUNC-019
+- Title: Login do usuário no app
+- Statement: O aplicativo shall autenticar o usuário com e-mail e senha pelo Firebase Authentication e enviar o ID token ao backend em cada chamada protegida.
+- Rationale: Cada pessoa só pode ver e comandar os próprios vasos.
+- Acceptance Criteria: Sem login, o app mostra a tela de entrada e não mostra vasos. Com credenciais válidas, abre a lista de vasos do usuário. Credenciais inválidas são recusadas.
+- Verification Method: Demonstration
+- More Information: Ver ADR-034. O app não leva chave de API, só a URL do backend, definida no build.
+
+- ID: REQ-FUNC-020
+- Title: Autorização por dono do vaso no backend
+- Statement: O backend shall verificar o ID token do usuário e permitir a rega, a atualização e a pergunta em texto de um vaso somente ao usuário dono dele (`ownerUid`).
+- Rationale: Impedir que um usuário comande o vaso de outro, mesmo conhecendo o `deviceId`.
+- Acceptance Criteria: Token ausente, inválido ou expirado resulta em 401. Token válido de quem não é o dono, ou vaso sem dono, resulta em 403. Vaso inexistente resulta em 404. O dono é atendido. Se o backend não conseguir verificar o token ou consultar o dono, a chamada é recusada (503 ou 502) e nada é executado.
+- Verification Method: Test
+- More Information: Ver ADR-034, ADR-035 e Arc42, 8.13. O `/audio` segue com `X-API-Key`, e `/reverter` e `/firmware` com `X-Admin-Key`. `AUTH_LEGADO_API_KEY` (padrão `false`) aceita também a chave nas rotas do app, só durante a transição; um token inválido nunca cai para a chave.
+
+- ID: REQ-FUNC-021
+- Title: Vínculo do vaso à conta por código
+- Statement: O sistema shall permitir que o usuário vincule um vaso à própria conta informando o código da etiqueta do vaso, guardado no backend apenas como HMAC, com limite de tentativas.
+- Rationale: Provar a posse do vaso físico sem expor o código, e permitir vários vasos por usuário.
+- Acceptance Criteria: O código correto grava o `ownerUid` do usuário no vaso. Um código errado recebe sempre a mesma resposta genérica (404). Um vaso que já é da própria conta resulta em 409. Excedido o limite de tentativas, ou com o Redis fora, o vínculo é recusado.
+- Verification Method: Test
+- More Information: Ver ADR-035. Código de 8 caracteres, sem `0`, `O`, `1`, `I` e `L`. Gerado pelo administrador com `python -m scripts.criar_provisionamento <deviceId>` (dentro do Docker); `--redefinir` desvincula. Limite de 5 tentativas por usuário e 20 por IP a cada 300 s.
+
+- ID: REQ-FUNC-022
+- Title: Leitura restrita aos próprios vasos no Firestore
+- Statement: As regras do Firestore shall permitir ao app ler apenas os vasos do próprio usuário, e escrever apenas o cancelamento de um agendamento.
+- Rationale: A leitura em tempo real é direto do Firestore; sem regras por dono, qualquer usuário veria todos os vasos.
+- Acceptance Criteria: O dono lê o documento do vaso, o histórico e os agendamentos. Outro usuário, ou quem não fez login, é negado. O app não lê `provisionamento` nem `firmware`. A única escrita do app é mudar o `status` de um agendamento de `pendente` para `cancelada`.
+- Verification Method: Test
+- More Information: Ver ADR-036 e Arc42, 8.14. Regras em `backend/firestore.rules`. O backend usa o SDK Admin e ignora as regras.
+
+- ID: REQ-FUNC-023
+- Title: Avisos de conexão BLE no app
+- Statement: O aplicativo shall informar o usuário, em mensagens claras, quando conecta a um ESP por BLE e como termina o envio da rede Wi-Fi (`conectando`, `ok`, `erro:senha`, `erro:rede`, `erro:timeout`).
+- Rationale: O usuário precisa saber se o app conectou ao vaso e se a rede foi aceita.
+- Acceptance Criteria: Ao conectar a um ESP, o app avisa. Cada notificação do vaso aparece como uma mensagem correspondente, e uma falha indica o motivo.
+- Verification Method: Demonstration
+- More Information: Ver ADR-038. A lógica de BLE fica separada do Bluetooth real e é coberta por testes do app.
 
 ### 3.3 Quality of Service
 
@@ -363,8 +414,10 @@ O GreenSync é um produto novo, desenvolvido do zero como projeto acadêmico. O 
 - A conexão dos ESPs e do backend com o broker MQTT deve usar TLS (porta 8883), nunca a porta não criptografada; o firmware precisa do certificado da CA do broker. Na bancada, a validação do certificado do broker e do download do OTA está desativada (`TLS_INSEGURO`, `OTA_TLS_INSEGURO`) até a CA ser configurada.
 - O endpoint de áudio deve exigir `X-API-Key`, com limite de perguntas por chave (REQ-FUNC-014 e REQ-FUNC-015).
 - Credenciais do broker MQTT, chave de serviço do Firebase, chave da API do Gemini, `X-API-Key` e URL do Redis não devem ser expostas em repositório de código; ficam em `.env` local (fora do controle de versão) e em variáveis de ambiente no Render. Uma chave exposta deve ser revogada e substituída imediatamente.
-- O Firestore opera em modo produção (acesso de clientes negado por padrão); as regras de acesso do app (leitura dos próprios vasos) ainda precisam ser publicadas antes da entrega final.
-- Os dados de sensores são ambientais (uma planta), mas o áudio da pergunta é a voz do usuário e é enviado ao provedor de LLM. Recomenda-se que o backend não armazene o áudio, e o mute físico (REQ-FUNC-009) garante o controle do usuário sobre a captura. Requisitos de privacidade formal (ex.: LGPD) são de baixo risco, mas as boas práticas acima devem ser seguidas de qualquer forma.
+- O Firestore opera em modo produção (acesso de clientes negado por padrão); as regras de acesso (`backend/firestore.rules`) liberam ao app só a leitura dos vasos do próprio usuário (REQ-FUNC-022).
+- As rotas do app exigem o ID token do Firebase e conferem o dono do vaso (REQ-FUNC-020). O código de vínculo só é guardado como HMAC e tem limite de tentativas (REQ-FUNC-021).
+- Limitações aceitas: a revogação do token não é conferida a cada chamada (o token vale até expirar); o e-mail não precisa estar verificado; a chave de API do S3 continua capaz de consultar e regar qualquer vaso pelo `/audio`. A variável `AUTH_LEGADO_API_KEY` (rotas do app aceitando também `X-API-Key`) existe só para a transição e será desligada ao fim da transição.
+- Os dados de sensores são ambientais (uma planta), mas o áudio da pergunta é a voz do usuário e é enviado ao provedor de LLM. Recomenda-se que o backend não armazene o áudio, e a palavra de ativação detectada no próprio S3 (REQ-FUNC-018) faz o áudio só sair do vaso depois de o usuário chamar a planta (ou apertar o botão BOOT). Requisitos de privacidade formal (ex.: LGPD) são de baixo risco, mas as boas práticas acima devem ser seguidas de qualquer forma.
 
 #### 3.3.3 Reliability
 
@@ -379,7 +432,7 @@ O GreenSync é um produto novo, desenvolvido do zero como projeto acadêmico. O 
 #### 3.3.4 Availability
 
 - O backend no Render roda como serviço pago e sempre ativo, em instância única (duas instâncias gravariam cada leitura em dobro); o plano gratuito não serve porque "dorme" e o assinante MQTT deixaria de escutar (ADR-019).
-- A irrigação automática por umidade não depende da nuvem: continua funcionando com backend, broker ou LLM fora do ar.
+- Como não há irrigação automática no firmware (ADR-031), a rega depende do backend, do broker e da rede; com qualquer um deles fora do ar, a bomba não liga.
 - Não há requisito de alta disponibilidade formal (SLA) — o projeto é acadêmico, não um serviço em produção contínua.
 
 #### 3.3.5 Observability
@@ -399,11 +452,12 @@ Não há requisitos regulatórios ou contratuais formais aplicáveis a este proj
 - Firmware: gravado nos dois ESPs (WROOM e S3) via PlatformIO, por USB na primeira gravação. Depois disso, o WROOM é atualizado pela rede (OTA, ADR-030) e a rede Wi-Fi é configurada por BLE (ADR-029), sem regravar o firmware.
 - Backend: empacotado em imagem Docker (`Dockerfile`); implantado no Render (serviço web pago) a partir do repositório do grupo (deploy automático a partir da branch principal). Localmente, qualquer integrante sobe o backend com `docker compose up`, sem precisar configurar Python/dependências manualmente.
 - Ambiente local (`docker-compose.yml`): serviço `backend` (com hot-reload, montando o código local e a chave de serviço do Firebase como volume somente leitura), serviço `mosquitto` (broker MQTT local, para desenvolver sem depender do EMQX Cloud) e serviço `redis` (Redis 7, usado no limite de perguntas). O endereço do broker é configurável por variável de ambiente, alternando entre local e EMQX Cloud.
-- App: instalado nos aparelhos de teste via build de desenvolvimento Flutter; a distribuição final é um APK/build local para a demonstração, sem publicação em loja.
+- App: instalado no aparelho da demonstração por um APK de release do Flutter, com a URL do backend definida no build (`--dart-define=API_URL`) e sem chave de API; sem publicação em loja.
+- Vínculo dos vasos: para cada vaso, o administrador gera o código da etiqueta dentro do Docker (`docker compose run --rm --no-deps backend python -m scripts.criar_provisionamento <deviceId>`); o código aparece uma só vez.
 
 #### 3.5.2 Build and Delivery
 
-- Controle de versão via Git/GitHub, em um único repositório (monorepo) com as pastas `firmware/`, `backend/`, `app/` e `docs/`.
+- Controle de versão via Git/GitHub, em um único repositório (monorepo) com as pastas `firmware/`, `backend/`, `app/` e `documents/`.
 - Backend: imagem Docker construída a partir do `Dockerfile` do repositório; deploy automático no Render a cada push na branch principal, usando essa mesma imagem.
 - Variáveis sensíveis (credenciais do EMQX, chave de serviço do Firebase, chave do Gemini, `X-API-Key`, URL do Redis) mantidas em `.env` fora do controle de versão, injetadas como variáveis de ambiente tanto no `docker-compose` local quanto no Render.
 - Firmware: a primeira gravação é manual. Cada versão do WROOM é publicada como *release* no GitHub (tag `firmware-wroom-vX.Y.Z`) e uma GitHub Action registra versão, URL e SHA-256 no backend (`PUT /firmware/{alvo}`); o vaso é atualizado pelo OTA.
@@ -434,13 +488,13 @@ O backend é desenhado para múltiplos dispositivos no futuro (estrutura `device
 
 #### 3.5.8 Deadline
 
-- V1 (vaso do WROOM: sensores, bomba por comando, sincronização de dados, app, configuração de Wi-Fi por BLE e OTA): demonstração em 23/11/2026.
-- V2 (voz e display no ESP32-S3): em finalização; o backend de voz já está pronto.
+- Entrega em 30/11/2026, com a V1 (vaso do WROOM: sensores, bomba por comando, sincronização de dados, app com login, configuração de Wi-Fi por BLE e OTA) e a V2 (voz e display no ESP32-S3) funcionando juntas.
+- Atualização futura, fora desta entrega: OTA do ESP32-S3 e ponte UART entre os dois ESPs.
 
 #### 3.5.9 Proof of Concept
 
 - O grupo validou, ou valida, isoladamente: (a) a sonda de pH, por ser o componente de maior risco; (b) a calibração do YL-69 e a leitura do DHT22; (c) o fluxo MQTT → broker → backend, com dados simulados; (d) a leitura/escrita no Firestore a partir do backend; (e) o tratamento do Last Will; (f) o Gemini com um áudio gravado no celular e leituras de sensor simuladas; (g) a porta 8883 na rede da faculdade; (h) a latência da voz.
-- Validados no backend em novembro/2026, com dados simulados e o Gemini real: o assistente em texto e em áudio (WAV de pergunta e de resposta geradas), o limite de perguntas com Redis, o tratamento de dado velho e vaso offline e a criação de agendamento no Firestore. Pendentes: voz de celular com ruído, execução da rega no horário com o vaso real e o teste de ponta a ponta com o firmware.
+- Validados no backend em novembro/2026, com dados simulados e o Gemini real: o assistente em texto e em áudio (WAV de pergunta e de resposta geradas), o limite de perguntas com Redis, o tratamento de dado velho e vaso offline e a criação de agendamento no Firestore. O fluxo completo (WROOM, S3 com "Hi ESP", backend, login, app e avisos de BLE) foi testado de ponta a ponta em novembro/2026. A cobrir no teste integrado final: voz de celular com ruído de fundo e rega agendada no horário com o vaso real.
 - Validado no WROOM real em novembro/2026: DHT22 e YL-69 reais, relé e bomba, MQTT sobre TLS com o EMQX, Last Will, BLE (testado com nRF Connect) e OTA com SHA-256. O rollback automático ainda não foi exercitado.
 - Já validados em ambiente local em 21/09/2026: (c) com o Mosquitto e um publicador de teste (validação de payload e descarte de mensagens inválidas) e (d) gravação da leitura atual e do histórico no Firestore.
 
@@ -494,27 +548,30 @@ As respostas são totalmente automatizadas, sem revisão humana antes de cada re
 | REQ-FUNC-002 | Test | Comando `regar` publicado no EMQX | Verificado no WROOM (limite de 15 s e `id` repetido ignorado) | Bomba real acionada por comando, novembro/2026 |
 | REQ-FUNC-003 | Test | Log do backend | Verificado com o WROOM real | Leituras do firmware recebidas pelo backend via EMQX, novembro/2026 |
 | REQ-FUNC-004 | Test | `tests/` (validação e gravação) | Verificado | Testes automatizados; documentos no Firestore, novembro/2026 |
-| REQ-FUNC-005 | Demonstration | App | Em andamento (dados em tempo real implementados) | Demonstração com o app |
-| REQ-FUNC-006 | Demonstration | App | Em andamento (histórico em gráficos implementado) | Demonstração com o app |
-| REQ-FUNC-007 | Test | `tests/test_frescor.py`, `tests/test_estado.py` | Em andamento (backend: status online/offline e frescor dos dados verificados; falta a indicação no app com o vaso real) | Testes automatizados; cenários reais (offline, dado velho, recuperação) com Mosquitto e Firestore, novembro/2026 |
-| REQ-FUNC-008 | Demonstration | `tests/test_responder.py`, `tests/test_prompt.py`, `tests/test_contexto.py`, `tests/manual_gemini.py`, `tests/manual_audio.py` | Em andamento (assistente em texto e em áudio funcionando no backend com o Gemini real; falta o S3 e o teste com voz de celular e ruído) | Respostas reais do Gemini e WAVs de resposta gerados nos testes manuais; contexto verificado por testes automatizados e contra um Redis real (5 trocas guardadas, 3 lembradas, prazo de 300 s), novembro/2026 |
-| REQ-FUNC-009 | Inspection | Montagem do S3 | Em andamento (hardware do S3 em teste) | |
-| REQ-FUNC-011 | Test | `tests/test_regras.py`, `tests/test_servico.py`, `tests/test_agendador.py`, `tests/test_mqtt_comando.py`, `tests/manual_rega.py` | Em andamento (validação, agendamento e publicação do comando verificados por testes automatizados; falta rodar `manual_rega.py` com o Gemini real e executar com o vaso físico) | Testes automatizados; documento de agendamento criado no Firestore real, novembro/2026 |
+| REQ-FUNC-005 | Demonstration | App | Verificado (app com login, dados em tempo real, com o vaso real) | Demonstração de ponta a ponta, novembro/2026 |
+| REQ-FUNC-006 | Demonstration | App | Verificado (histórico em gráfico) | Demonstração de ponta a ponta, novembro/2026 |
+| REQ-FUNC-007 | Test | `tests/test_frescor.py`, `tests/test_estado.py`, app | Verificado (backend: status online/offline e frescor dos dados; app: indicação no vaso real) | Testes automatizados; cenários reais (offline, dado velho, recuperação) com Mosquitto e Firestore; teste de ponta a ponta, novembro/2026 |
+| REQ-FUNC-008 | Demonstration | `tests/test_responder.py`, `tests/test_prompt.py`, `tests/test_contexto.py`, `tests/manual_gemini.py`, `tests/manual_audio.py` | Verificado (assistente respondendo pelo S3 real, incluindo o aviso de dado antigo; falta voz de celular com ruído) | Respostas reais do Gemini e voz no S3; contexto verificado por testes automatizados e contra um Redis real (5 trocas guardadas, 3 lembradas, prazo de 300 s), novembro/2026 |
+| REQ-FUNC-009 | — | — | Retirado (o S3 não tem botão de mute; ver REQ-FUNC-018) | |
+| REQ-FUNC-011 | Test | `tests/test_regras.py`, `tests/test_servico.py`, `tests/test_agendador.py`, `tests/test_mqtt_comando.py`, `tests/manual_rega.py` | Verificado no backend (validação, agendamento e publicação do comando) e na bomba real por comando; rega por voz com o vaso físico a cobrir no teste integrado final | Testes automatizados; documento de agendamento criado no Firestore real; bomba acionada por comando no vaso real, novembro/2026 |
 | REQ-FUNC-012 | Test | `tests/test_agendador.py`, `tests/test_servico.py` | Em andamento (persistência, reivindicação antes de publicar, recarga e expiração no reinício verificadas por testes automatizados; falta confirmar a execução no horário com o Firestore real) | Testes automatizados (inclui reinício sem rega duplicada); documento `pendente` no Firestore real, novembro/2026 |
-| REQ-FUNC-013 | Demonstration | nRF Connect e app | Verificado no WROOM com o nRF Connect; app em teste em aparelho Android | Serviço `GreenSync_BLE`, escrita `ssid,senha` e notificações, novembro/2026 |
-| REQ-FUNC-014 | Test | `tests/test_rota_audio.py`, `tests/test_audio.py`, `tests/test_voz.py` | Em andamento (endpoint verificado com chave, validação de áudio e voz; falta o cliente no S3) | Chamadas reais ao `POST /audio`: 401 sem chave, 422 com áudio inválido, 200 com WAV de resposta em cerca de 9 s, novembro/2026 |
+| REQ-FUNC-013 | Demonstration | nRF Connect e app | Verificado no WROOM com o nRF Connect e com o app, com aviso de conexão | Serviço `GreenSync_BLE`, escrita `ssid,senha` e notificações, novembro/2026 |
+| REQ-FUNC-014 | Test | `tests/test_rota_audio.py`, `tests/test_audio.py`, `tests/test_voz.py` | Verificado (endpoint com chave, validação de áudio e voz, e cliente do S3 real) | Chamadas reais ao `POST /audio`: 401 sem chave, 422 com áudio inválido, 200 com WAV de resposta em cerca de 9 s; S3 real, novembro/2026 |
 | REQ-FUNC-015 | Test | `tests/test_limite.py`, `tests/test_rota_perguntar.py`, `tests/test_rota_audio.py` | Verificado no backend | Execução real com Redis: 200, 200, 200, 429, 429 (limite reduzido para o teste); testes automatizados, novembro/2026 |
-| REQ-FUNC-016 | Demonstration | `tests/test_tela.py`, `tests/test_rota_audio.py` | Em andamento (backend decide e devolve `X-Tela` e `X-Dados`; falta o display do S3) | Testes automatizados, novembro/2026 |
+| REQ-FUNC-016 | Demonstration | `tests/test_tela.py`, `tests/test_rota_audio.py` | Verificado no backend (decide e devolve `X-Tela` e `X-Dados`); display do S3 a confirmar no teste integrado final | Testes automatizados, novembro/2026 |
 | REQ-FUNC-017 | Test | `tests/` (rotas e registro de firmware), GitHub Action | Verificado no WROOM, exceto o rollback automático | Atualização com SHA-256 concluída no vaso real, novembro/2026 |
-| REQ-FUNC-018 | Demonstration | — | Não iniciado (última etapa do S3) | |
+| REQ-FUNC-018 | Demonstration | S3 real | Verificado ("Hi ESP" detectada e pergunta respondida) | Teste com o S3 real, novembro/2026 |
+| REQ-FUNC-019 | Demonstration | App | Verificado (login no app com conta real) | Teste no aparelho, novembro/2026 |
+| REQ-FUNC-020 | Test | `backend/tests/` (autenticação e dono do vaso) | Verificado | Testes automatizados; teste de ponta a ponta com o app, novembro/2026 |
+| REQ-FUNC-021 | Test | `backend/tests/` (vínculo), script `criar_provisionamento` | Verificado (testes automatizados e vínculo pelo app) | Testes automatizados; vínculo do vaso pelo app, novembro/2026 |
+| REQ-FUNC-022 | Test | `backend/firestore.rules` | Em vigor (leitura só dos próprios vasos) | Simulador de regras e app com a conta dona e com outra conta, novembro/2026 |
+| REQ-FUNC-023 | Demonstration | App, WROOM e S3 | Verificado (aviso ao conectar nos ESPs e resultado do envio da rede) | Testes do app e dos ESPs, novembro/2026 |
 
-Suíte automatizada do backend: 973 testes (pytest), todos passando em novembro/2026. Para rodar: `docker compose run --rm --no-deps backend python -m pytest tests/ -v`. Os scripts `tests/manual_gemini.py`, `tests/manual_audio.py` e `tests/manual_rega.py` gastam cota do Gemini e por isso não rodam no pytest.
+Suíte automatizada do backend: 1154 testes (pytest), todos passando em novembro/2026. Testes do app: 149 (`flutter test`). Para rodar: `docker compose run --rm --no-deps backend python -m pytest tests/ -v`. Os scripts `tests/manual_gemini.py`, `tests/manual_audio.py` e `tests/manual_rega.py` gastam cota do Gemini e por isso não rodam no pytest.
 
-Plano de testes completo (níveis, critérios de aprovação e suspensão, ambiente, responsabilidades): ver o Plano de Testes (IEEE 829).
 
 ## 5. Appendixes
 
 - Lista de Componentes de Hardware — GreenSync (documento Word separado, com tabela completa de componentes por grupo e fase V1/V2).
 - ADR — Decisões — GreenSync (registro das decisões arquiteturais tomadas, ver arquivo próprio).
 - Arc42 — SDD — GreenSync (documento de arquitetura de software, ver arquivo próprio).
-- Plano de Testes — GreenSync (formato IEEE 829, ver arquivo próprio).
