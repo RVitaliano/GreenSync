@@ -12,7 +12,7 @@
             <div class="titulo-branco">PROJETO GREENSYNC</div>
         </div>
         <nav class="menu-branco">
-            <a href="index.html">Home</a>
+            <a href="./">Home</a>
             <a href="plataforma.html">Plataforma</a>
             <a href="dispositivo.html">Dispositivo</a>
             <a href="aplicativo.html">Aplicativo</a>
@@ -41,15 +41,15 @@
                     </tr>
                     <tr>
                         <td>IDE / Ambiente</td>
-                        <td><strong>Visual Studio Code</strong>; testes em aparelho físico Android com build de desenvolvimento e variáveis de ambiente via <code>--dart-define</code>.</td>
+                        <td><strong>Visual Studio Code</strong>; testes em aparelho físico Android com APK de release/debug, URL do backend via <code>--dart-define=API_URL</code> (sem chave de API no app) e <strong>149 testes automatizados</strong> em <code>flutter test</code>.</td>
                     </tr>
                     <tr>
                         <td>Bibliotecas / Plugins</td>
-                        <td><code>firebase_core</code>, <code>cloud_firestore</code> (leitura em tempo real e histórico), <code>fl_chart</code> (gráficos históricos), <code>flutter_blue_plus</code> (BLE) e <code>permission_handler</code> (permissões de Bluetooth/localização).</td>
+                        <td><code>firebase_core</code>, <code>firebase_auth</code> (login e-mail/senha), <code>cloud_firestore</code> (leitura em tempo real e histórico), <code>fl_chart</code> (gráficos históricos), <code>flutter_blue_plus</code> (BLE) e <code>permission_handler</code> (permissões de Bluetooth/localização).</td>
                     </tr>
                     <tr>
                         <td>Integração com o projeto</td>
-                        <td>Lê a coleção <code>devices</code> no Firestore por listeners em tempo real (leitura atual, histórico e status online/offline), envia pedidos de rega e agendamentos ao backend por HTTP e envia credenciais Wi-Fi ao vaso via Bluetooth (BLE).</td>
+                        <td>Autentica com Firebase Authentication, lê apenas os vasos do usuário (<code>where('ownerUid', isEqualTo: uid)</code>) no Firestore em tempo real, chama <code>POST /dispositivos/vincular</code> e <code>POST /dispositivos/{id}/regar</code> no backend com ID token (<code>Authorization: Bearer</code>) e envia credenciais Wi-Fi aos dois ESP32 via BLE com avisos de cada etapa.</td>
                     </tr>
                 </tbody>
             </table>
@@ -57,7 +57,7 @@
 
         <section>
             <h2>2. Sistema Embarcado / Firmware</h2>
-            <p>O vaso utiliza dois microcontroladores com responsabilidades separadas.</p>
+            <p>O vaso utiliza dois microcontroladores com responsabilidades separadas, ambos testados de ponta a ponta e com BLE próprio (sem ponte UART).</p>
             <table class="tabela-tech">
                 <thead>
                     <tr>
@@ -68,7 +68,7 @@
                 <tbody>
                     <tr>
                         <td>Placas e microcontroladores</td>
-                        <td><strong>ESP32-WROOM-32</strong> (sensores, bomba, MQTT, BLE e OTA) e <strong>Seeed Studio XIAO ESP32-S3</strong> (voz: microfone, alto-falante e display OLED).</td>
+                        <td><strong>ESP32-WROOM-32</strong> (v2.2.0 — sensores, bomba por comando, MQTT, BLE e OTA) e <strong>Seeed Studio XIAO ESP32-S3</strong> (v0.3.0-ble — voz, "Hi, ESP", display OLED e BLE próprio, com 8 MB de PSRAM).</td>
                     </tr>
                     <tr>
                         <td>Linguagem de programação</td>
@@ -85,8 +85,8 @@
                     <tr>
                         <td>Bibliotecas e recursos principais</td>
                         <td>
-                            <strong>WROOM:</strong> <code>WiFiClientSecure</code> (TLS), <code>PubSubClient</code> (MQTT), <code>ArduinoJson 7</code>, <code>DHT sensor library</code> / <code>Adafruit Unified Sensor</code> (DHT22), leitura analógica do YL-69 (ADC1), relé de 2 canais para a bomba, <code>NimBLE-Arduino 2</code> (BLE), OTA com SHA-256, partições <code>min_spiffs.csv</code> (dois slots) e rollback automático. O pH é simulado (ADR-024).<br><br>
-                            <strong>S3:</strong> I2S (microfone INMP441 e amplificador MAX98357), <code>U8g2</code> (display OLED SSD1306), ativação por voz local (ESP-SR / "Hi ESP") e cliente HTTP para o backend.
+                            <strong>WROOM:</strong> <code>WiFiClientSecure</code> (TLS), <code>PubSubClient</code> (MQTT), <code>ArduinoJson 7</code>, <code>DHT sensor library</code> / <code>Adafruit Unified Sensor</code> (DHT22), leitura analógica do YL-69 (ADC1), relé de 2 canais para a bomba (somente por comando, teto de 15 s e deduplicação de <code>id</code>), <code>NimBLE-Arduino 2</code> (BLE), OTA com SHA-256, partições <code>min_spiffs.csv</code> (dois slots) e rollback automático. O pH é simulado (ADR-024).<br><br>
+                            <strong>S3:</strong> I2S (microfone INMP441 e amplificador MAX98357A), <code>U8g2</code> (display OLED SSD1306), <strong>ESP-SR</strong> (detecção local de "Hi, ESP" com partição <code>model</code> em <code>partitions.csv</code>), <code>NimBLE-Arduino 2</code> (BLE próprio) e cliente HTTPS para o backend.
                         </td>
                     </tr>
                 </tbody>
@@ -105,7 +105,7 @@
                 <tbody>
                     <tr>
                         <td>Local de hospedagem</td>
-                        <td>Provedor cloud <strong>Render</strong> (serviço web, instância única, sempre ativo, com health check em <code>/health</code>).</td>
+                        <td>Provedor cloud <strong>Render</strong> (serviço web pago Starter, instância única, sempre ativo, com health check em <code>/health</code> e <code>PROXIES_CONFIAVEIS=1</code>).</td>
                     </tr>
                     <tr>
                         <td>Linguagem e framework</td>
@@ -113,7 +113,7 @@
                     </tr>
                     <tr>
                         <td>Serviços e produtos</td>
-                        <td><strong>EMQX Serverless</strong> (broker MQTT), <strong>Firebase Firestore</strong> (região <code>southamerica-east1</code>) com Firebase Admin SDK, <strong>Redis</strong> (Render Key Value — limite de perguntas e contexto curto da conversa), <strong>Google Gemini</strong> (<code>google-genai</code> — entendimento de texto/áudio e TTS) e <strong>GitHub</strong> (código, releases do firmware e GitHub Actions).</td>
+                        <td><strong>EMQX Cloud (Serverless)</strong> (broker MQTT), <strong>Firebase Authentication</strong> (login e-mail/senha), <strong>Firebase Firestore</strong> (região <code>southamerica-east1</code>) com Firebase Admin SDK, <strong>Redis</strong> (Render Key Value — limite de perguntas, limite de vínculo e contexto curto da conversa), <strong>Google Gemini</strong> (<code>google-genai</code> — entendimento de texto/áudio e TTS) e <strong>GitHub</strong> (código, releases do firmware e GitHub Actions).</td>
                     </tr>
                     <tr>
                         <td>Implantação e orquestração</td>
@@ -121,7 +121,7 @@
                     </tr>
                     <tr>
                         <td>Persistência e administração</td>
-                        <td>Firestore (<code>devices/{id}</code>, <code>historico</code>, <code>agendamentos</code> e <code>firmware/{alvo}</code>). API protegida com <code>X-API-Key</code> (usuário) e <code>X-Admin-Key</code> (administração/OTA). Credenciais em variáveis de ambiente e Secret File fora do Git. Suíte com <strong>973 testes automatizados</strong> em <code>pytest</code>.</td>
+                        <td>Firestore (<code>devices/{id}</code> com <code>ownerUid</code>, <code>historico</code>, <code>agendamentos</code>, <code>users/{uid}</code>, <code>provisionamento/{id}</code> e <code>firmware/{alvo}</code>) protegido por <code>firestore.rules</code>. Rotas do app autenticadas por ID token, <code>/audio</code> por <code>X-API-Key</code> e OTA administrativo por <code>X-Admin-Key</code>. Suíte com <strong>1.154 testes automatizados</strong> em <code>pytest</code>.</td>
                     </tr>
                 </tbody>
             </table>
@@ -139,11 +139,11 @@
                 <tbody>
                     <tr>
                         <td>Protocolos utilizados</td>
-                        <td><strong>MQTT</strong> (vaso ↔ backend: leituras, status, comandos e progresso de OTA), <strong>HTTP/HTTPS REST</strong> (app e S3 ↔ backend; áudio do assistente), <strong>BLE</strong> (configuração de Wi-Fi do vaso) e <strong>Firestore SDK</strong> em tempo real (backend ↔ app).</td>
+                        <td><strong>MQTT</strong> (WROOM ↔ backend: leituras, status, comandos e progresso de OTA), <strong>HTTPS REST</strong> (app e S3 ↔ backend), <strong>BLE</strong> (configuração de Wi-Fi independente em cada ESP) e <strong>Firestore SDK</strong> em tempo real (backend ↔ app).</td>
                     </tr>
                     <tr>
                         <td>Broker / Gateway / Servidor</td>
-                        <td><strong>EMQX Serverless</strong> (broker gerenciado, porta 8883); <strong>Mosquitto</strong> apenas no ambiente local.</td>
+                        <td><strong>EMQX Cloud Serverless</strong> (broker gerenciado, porta 8883); <strong>Mosquitto</strong> apenas no ambiente local.</td>
                     </tr>
                     <tr>
                         <td>Formato dos dados</td>
@@ -151,11 +151,11 @@
                     </tr>
                     <tr>
                         <td>Segurança de comunicação</td>
-                        <td>MQTT sobre TLS com usuário e senha (um usuário por papel); endpoints HTTP com <code>X-API-Key</code>/<code>X-Admin-Key</code> em comparação de tempo constante e limite de 10 perguntas por 60 s no Redis; OTA exclusivamente via HTTPS de <code>github.com</code> com verificação SHA-256. <em>Pendente: validação do certificado CA no firmware e ACL por tópico no EMQX.</em></td>
+                        <td>MQTT sobre TLS com usuário e senha; rotas do app com ID token do Firebase Authentication e verificação de <code>ownerUid</code>; vínculo por código HMAC (<code>CODIGO_PEPPER</code>) com limite de 5 tentativas/usuário e 20/IP a cada 300 s no Redis; <code>/audio</code> com <code>X-API-Key</code> em tempo constante e limite de 10 perguntas por 60 s; OTA exclusivamente via HTTPS de <code>github.com</code> com SHA-256 verificado.</td>
                     </tr>
                     <tr>
                         <td>Fluxo entre camadas</td>
-                        <td>Vaso (WROOM) → MQTT/TLS → EMQX → Backend (FastAPI) → Firestore → App Flutter. Comandos de rega seguem o caminho inverso (App → Backend → MQTT → Vaso). Voz: S3 → HTTPS <code>POST /audio</code> → Backend → Gemini → áudio de resposta ao S3.</td>
+                        <td>WROOM → MQTT/TLS → EMQX → Backend (FastAPI) → Firestore → App Flutter. Comandos do app: App → HTTPS (ID token) → Backend → MQTT → WROOM. Voz: S3 → HTTPS <code>POST /audio</code> → Backend → Gemini (LLM + TTS) → WAV + <code>X-Tela</code>/<code>X-Dados</code> ao S3.</td>
                     </tr>
                 </tbody>
             </table>
