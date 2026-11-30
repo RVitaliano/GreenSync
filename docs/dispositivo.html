@@ -12,7 +12,7 @@
             <div class="titulo-branco">PROJETO GREENSYNC</div>
         </div>
         <nav class="menu-branco">
-            <a href="index.html">Home</a>
+            <a href="./">Home</a>
             <a href="plataforma.html">Plataforma</a>
             <a href="dispositivo.html" class="ativo">Dispositivo</a>
             <a href="aplicativo.html">Aplicativo</a>
@@ -23,9 +23,10 @@
     <main class="conteudo">
         <section>
             <h2>Microcontroladores do Vaso</h2>
+            <p>Os dois ESP32 pertencem ao mesmo vaso lógico (<code>deviceId</code>, ex.: <code>vaso-01</code>) e se integram através do backend. Cada placa possui seu próprio serviço BLE para configuração de Wi-Fi, sem ligação UART entre elas (ADR-037).</p>
             <ul>
-                <li><strong>ESP32-WROOM-32 (v2.1.0 — Em bancada):</strong> Lê os sensores DHT22 e YL-69 (pH simulado conforme ADR-024), aciona a bomba via módulo relé de 2 canais (ativo em nível baixo, com diodo 1N4007), publica via MQTT/TLS no EMQX Cloud, configura Wi-Fi via <strong>BLE</strong> e recebe atualizações remotas via <strong>OTA</strong> com rollback automático.</li>
-                <li><strong>Seeed Studio XIAO ESP32-S3 (Em desenvolvimento):</strong> Responsável pela interação por voz — microfone <strong>INMP441</strong> (I2S), amplificador <strong>MAX98357</strong> (I2S), <strong>Display OLED SSD1306</strong> (I2C) e ativação local por voz ("Hi ESP" via ESP-SR), comunicando-se via HTTPS com o backend e UART com o WROOM.</li>
+                <li><strong>ESP32-WROOM-32 (v2.2.0 — Testado de ponta a ponta):</strong> Lê os sensores DHT22 e YL-69 (pH simulado entre 6,0 e 7,0 conforme ADR-024), aciona a bomba <strong>somente por comando validado</strong> via módulo relé de 2 canais (ativo em nível baixo, com diodo 1N4007), publica via MQTT/TLS no EMQX Cloud, configura Wi-Fi via <strong>BLE</strong> e recebe atualizações remotas via <strong>OTA</strong> com SHA-256 e rollback automático.</li>
+                <li><strong>Seeed Studio XIAO ESP32-S3 (v0.3.0-ble — Testado de ponta a ponta):</strong> Responsável pela voz e display — microfone <strong>INMP441</strong> (I2S), amplificador <strong>MAX98357A</strong> (I2S), <strong>Display OLED SSD1306</strong> 128×64 (I2C), PSRAM de 8 MB, detecção local da palavra de ativação <strong>"Hi, ESP"</strong> (ESP-SR) e <strong>BLE próprio</strong>. Comunica-se com o backend por HTTPS (<code>POST /audio</code>). O OTA do S3 e a ponte UART ficam para atualização futura.</li>
             </ul>
         </section>
 
@@ -49,7 +50,7 @@
                     <tr>
                         <td>DHT22 (Temp. e umidade do ar)</td>
                         <td>GPIO 27</td>
-                        <td>Leitura descartada se falhar</td>
+                        <td>Leitura descartada se falhar (<code>NaN</code>)</td>
                     </tr>
                     <tr>
                         <td>YL-69 (Umidade do solo)</td>
@@ -59,20 +60,65 @@
                     <tr>
                         <td>Sensor de pH</td>
                         <td>GPIO 34</td>
-                        <td>Reservado no ADC1 (simulado entre 6,0 e 7,0 na V1)</td>
+                        <td>Reservado no ADC1 (simulado entre 6,0 e 7,0 na demonstração)</td>
                     </tr>
                     <tr>
-                        <td>UART com ESP32-S3</td>
+                        <td>LEDs de status</td>
+                        <td>GPIO 2 / 26 / 25</td>
+                        <td>Placa (bomba) / Externo Wi-Fi / Externo BLE (resistores 220–330 Ω)</td>
+                    </tr>
+                    <tr>
+                        <td>Display OLED (opcional)</td>
+                        <td>GPIO 21 / 22</td>
+                        <td>I2C (SDA / SCL)</td>
+                    </tr>
+                    <tr>
+                        <td>UART para o S3</td>
                         <td>GPIO 17 / 16</td>
-                        <td>TX / RX reservados para comunicação entre placas</td>
+                        <td>Reservado (não utilizado nesta entrega — ADR-037)</td>
                     </tr>
                 </tbody>
             </table>
         </section>
 
         <section>
-            <h2>Contratos MQTT, BLE e OTA</h2>
-            <p><strong>Leituras (<code>greensync/{deviceId}/sensores</code>, a cada 30 s):</strong></p>
+            <h2>Pinagem do Módulo de Voz (Seeed XIAO ESP32-S3)</h2>
+            <table class="tabela-tech">
+                <thead>
+                    <tr>
+                        <th>Módulo / Sinal</th>
+                        <th>Pino da Placa</th>
+                        <th>GPIO</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Microfone INMP441 (SCK / WS / SD)</td>
+                        <td>D7 / D10 / D0</td>
+                        <td>44 / 9 / 1 (alimentação 3,3 V; L/R no GND)</td>
+                    </tr>
+                    <tr>
+                        <td>Amplificador MAX98357A (BCLK / LRC / DIN)</td>
+                        <td>D8 / D3 / D1</td>
+                        <td>7 / 4 / 2 (alto-falante 1 W; <code>AMP_GANHO = 1.0</code>)</td>
+                    </tr>
+                    <tr>
+                        <td>Display OLED SSD1306 (SDA / SCL)</td>
+                        <td>D4 / D5</td>
+                        <td>5 / 6 (I2C, carinha da planta ↔ dados dos sensores)</td>
+                    </tr>
+                    <tr>
+                        <td>Botão de falar (BOOT)</td>
+                        <td>BOOT</td>
+                        <td>0 (alternativa manual ao "Hi, ESP")</td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <section>
+            <h2>Contratos MQTT, HTTP de Áudio, BLE e OTA</h2>
+            <p><strong>Leituras (<code>greensync/{deviceId}/sensores</code>, QoS 0 a cada 30 s):</strong></p>
             <div class="terminal">
 <pre><code>{
   "ph": 6.4,
@@ -84,10 +130,12 @@
 }</code></pre>
             </div>
             <ul>
-                <li><strong>Status (<code>greensync/{deviceId}/status</code>):</strong> Publica <code>{"status": "online", "fw": "2.1.0"}</code> com <em>retain</em> ao conectar e registra <code>{"status": "offline"}</code> como Last Will.</li>
-                <li><strong>Comandos (<code>greensync/{deviceId}/comandos</code>, QoS 1):</strong> Aceita <code>regar</code> (limite de segurança de 15 s e deduplicação por <code>id</code>), <code>atualizar</code> e <code>reverter</code>.</li>
-                <li><strong>Provisionamento BLE:</strong> Abre como <code>GreenSync_BLE</code> quando sem rede salva ou após 4 falhas; só grava as credenciais na NVS após conexão bem-sucedida.</li>
-                <li><strong>OTA Seguro:</strong> Baixa <code>.bin</code> apenas por HTTPS de <code>github.com</code>, valida <strong>SHA-256</strong>, recusa atualizar com a bomba ligada e faz <em>rollback</em> automático se não confirmar conexão MQTT em até 5 minutos.</li>
+                <li><strong>Status (<code>greensync/{deviceId}/status</code>):</strong> Publica <code>{"status": "online", "fw": "2.2.0"}</code> com <em>retain</em> ao conectar e registra <code>{"status": "offline"}</code> como Last Will.</li>
+                <li><strong>Comandos (<code>greensync/{deviceId}/comandos</code>, QoS 1, sem retain):</strong> Aceita <code>regar</code> (limite de segurança de 15 s, ignora os últimos 8 <code>id</code>s repetidos e nunca rega sozinho — ADR-031), <code>atualizar</code> e <code>reverter</code>.</li>
+                <li><strong>Progresso OTA (<code>greensync/{deviceId}/ota</code>):</strong> Publica os estados <code>baixando</code>, <code>aplicando</code>, <code>ok</code>, <code>falhou</code> ou <code>revertido</code>.</li>
+                <li><strong>OTA Seguro (WROOM):</strong> Baixa <code>.bin</code> apenas por HTTPS de <code>github.com</code>, valida <strong>SHA-256</strong> durante a gravação na partição inativa, recusa atualizar com a bomba ligada e faz <em>rollback</em> automático se não confirmar conexão MQTT em até 5 minutos (ou após 3 reinícios).</li>
+                <li><strong>Provisionamento BLE (WROOM e S3):</strong> Cada ESP anuncia <code>GreenSync_BLE</code> quando sem rede salva ou após 4 falhas seguidas de conexão; recebe <code>ssid,senha</code>, notifica <code>conectando</code>, <code>ok</code> ou <code>erro:senha|rede|timeout</code> e só grava na NVS após conectar com sucesso.</li>
+                <li><strong>HTTP de Áudio (S3):</strong> Detecta "Hi, ESP" localmente (ESP-SR), grava WAV (16 kHz, 16 bits, mono) e envia para <code>POST /audio</code>; reproduz o WAV (24 kHz) retornado na PSRAM e atualiza o display OLED com <code>X-Tela</code> e <code>X-Dados</code>.</li>
             </ul>
         </section>
     </main>
